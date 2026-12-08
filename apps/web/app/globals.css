@@ -7392,17 +7392,6 @@ body:not(.print-layout) .platform-main div:not(.tv-shell) > .dashboard-toolbar {
 }
 
 /* ---------- Página Produção ---------- */
-.production-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.production-filters .field {
-  flex: 1 1 160px;
-  margin: 0;
-}
 .production-check {
   display: inline-flex;
   align-items: center;
@@ -18888,44 +18877,6 @@ a.home-plant:hover, a.home-plant:focus-visible { outline-color: var(--brand-acce
 
 /* ---------- Production page on phones ---------- */
 @media (max-width: 700px) {
-  /* Filters: equipment and period on full rows, the two selects side by side. */
-  .production-filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 10px;
-    align-items: end;
-  }
-  .production-filters .field {
-    min-width: 0;
-  }
-  .production-filters .field select,
-  .production-filters .field input {
-    width: 100%;
-    min-width: 0;
-  }
-  .production-filters .pf-device,
-  .production-filters .production-period,
-  .production-filters .production-check {
-    grid-column: 1 / -1;
-  }
-  .production-period .production-view {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
-    width: 100%;
-  }
-  .production-period .production-view button {
-    padding: 8px 4px;
-    font-size: 13px;
-  }
-  .production-filters .pf-group {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    height: 44px;
-  }
-  .production-filters .pf-group button {
-    padding: 5px 4px;
-  }
   /* The report: title and close on top, the export buttons on their own row. */
   .production-detail-modal .modal-title {
     flex-wrap: wrap;

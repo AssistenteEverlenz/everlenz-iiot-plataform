@@ -1,7 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ActionModal } from '../../components/ActionModal';
 import { ProductionConfigModal } from '../../components/ProductionConfigModal';
@@ -20,7 +19,7 @@ import {
   type DetailData,
 } from '../../components/ShiftDetailModal';
 import { usePlatform } from '../../components/PlatformShell';
-import { ThemeToggle } from '../../components/ThemeToggle';
+import { MenuIcon, PageChrome } from '../../components/PageChrome';
 import { MortarProduction } from '../../components/MortarProduction';
 import {
   CeramicProduction,
@@ -430,7 +429,7 @@ const cell = (value: string | number | null | undefined) =>
   String(value ?? '').replace(/[;\r\n]+/g, ' ');
 
 function ProductionPage() {
-  const { user, slots } = usePlatform();
+  const { user } = usePlatform();
   const search = useSearchParams();
   const devices = usePoll<Device[]>('/devices?limit=200&offset=0', 60000);
   const [deviceId, setDeviceId] = useState(search.get('device') ?? '');
@@ -716,18 +715,7 @@ function ProductionPage() {
       {/* As on the panel: the title lives in the top bar and the page's actions behind one "Ações"
           button (top bar on a computer, middle of the bottom bar on a phone), so the tabs and the
           numbers are the first thing on screen. The big heading is kept for paper only. */}
-      {slots.header &&
-        createPortal(
-          <div className="equipment-head production-head">
-            <div>
-              <span>PRODUÇÃO</span>
-              <strong>Histórico de produção</strong>
-            </div>
-          </div>,
-          slots.header,
-        )}
-      {device && slots.actions && createPortal(<ActionsMenu>{actions}</ActionsMenu>, slots.actions)}
-      {device && slots.fab && createPortal(<ActionsFab>{actions}</ActionsFab>, slots.fab)}
+      <PageChrome eyebrow="PRODUÇÃO" title="Histórico de produção" actions={device ? actions : null} />
       <div className="heading production-heading">
         <div>
           <div className="eyebrow">PRODUÇÃO</div>
@@ -746,7 +734,8 @@ function ProductionPage() {
 
       <CeramicTabs tab={tab} onPick={setTab} />
 
-      <section className="card production-filters">
+      {/* The filters follow the mortar page: a select for the machine, pills for the rest. */}
+      <section className="card mp-filters production-filters">
         <label className="field pf-device">
           Equipamento
           <select value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
@@ -757,9 +746,9 @@ function ProductionPage() {
             ))}
           </select>
         </label>
-        <div className="field production-period">
+        <div className="field">
           Período
-          <div className="production-view" role="group" aria-label="Período">
+          <div className="widget-period" role="group" aria-label="Período">
             {PERIODS.map(([id, label]) => (
               <button
                 key={id}
@@ -773,8 +762,8 @@ function ProductionPage() {
           </div>
         </div>
         {period === 'custom' && (
-          <>
-            <label className="field pf-half">
+          <div className="mp-dates">
+            <label className="field">
               De
               <input
                 type="date"
@@ -783,7 +772,7 @@ function ProductionPage() {
                 onChange={(event) => setFrom(event.target.value)}
               />
             </label>
-            <label className="field pf-half">
+            <label className="field">
               Até
               <input
                 type="date"
@@ -793,37 +782,58 @@ function ProductionPage() {
                 onChange={(event) => setTo(event.target.value)}
               />
             </label>
-          </>
+          </div>
         )}
-        <label className="field pf-half">
-          Turno
-          <select value={shiftFilter} onChange={(event) => setShiftFilter(event.target.value)}>
-            <option value="">Todos</option>
-            {reports.data?.shiftNames.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
+        {((reports.data?.shiftNames.length ?? 0) > 1 || shiftFilter !== '') && (
+          <div className="field">
+            Turno
+            <div className="widget-period" role="group" aria-label="Turno">
+              {['', ...(reports.data?.shiftNames ?? [])].map((name) => (
+                <button
+                  key={name || 'all'}
+                  type="button"
+                  className={shiftFilter === name ? 'active' : ''}
+                  onClick={() => setShiftFilter(name)}
+                >
+                  {name || 'Todos'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {tab === 'days' ? (
-          <div className="production-view pf-half pf-group" role="group" aria-label="Agrupar por">
-            <button className={view === 'shift' ? 'active' : ''} onClick={() => setView('shift')}>
-              Por turno
-            </button>
-            <button className={view === 'day' ? 'active' : ''} onClick={() => setView('day')}>
-              Por dia
-            </button>
+          <div className="field">
+            Agrupar por
+            <div className="widget-period" role="group" aria-label="Agrupar por">
+              <button type="button" className={view === 'shift' ? 'active' : ''} onClick={() => setView('shift')}>
+                Turno
+              </button>
+              <button type="button" className={view === 'day' ? 'active' : ''} onClick={() => setView('day')}>
+                Dia
+              </button>
+            </div>
           </div>
         ) : (
-          <label className="field pf-half">
+          <div className="field">
             Comparar com
-            <select
-              value={against}
-              onChange={(event) => setAgainst(event.target.value as Against)}
-            >
-              <option value="previous">Período anterior</option>
-              <option value="year">Mesmo período do ano passado</option>
-            </select>
-          </label>
+            <div className="widget-period" role="group" aria-label="Comparar com">
+              {(
+                [
+                  ['previous', 'Período anterior'],
+                  ['year', 'Ano anterior'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={against === id ? 'active' : ''}
+                  onClick={() => setAgainst(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         <label className="production-check">
           <input
@@ -1802,93 +1812,5 @@ export default function Production() {
     <Suspense>
       <ProductionPage />
     </Suspense>
-  );
-}
-
-/** The page's actions on a phone: a round "Ações" button in the bottom bar opening a sheet. */
-function ActionsFab({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className={`bottom-fab ${open ? 'active' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
-            <circle cx="15" cy="7" r="2.2" />
-            <circle cx="9" cy="17" r="2.2" />
-          </svg>
-        </span>
-        Ações
-      </button>
-      {/* On the body: the bottom bar's blur would trap a fixed backdrop inside the bar. */}
-      {open &&
-        createPortal(
-          <div className="mobile-menu-backdrop" onClick={() => setOpen(false)}>
-            <section
-              className="mobile-menu-sheet actions-sheet production-actions-sheet"
-              onClick={(event) => {
-                event.stopPropagation();
-                // Any action closes the sheet; the modal or the new tab it opens takes over.
-                if ((event.target as HTMLElement).closest('button')) setOpen(false);
-              }}
-            >
-              {children}
-              <ThemeToggle withLabel />
-            </section>
-          </div>,
-          document.body,
-        )}
-    </>
-  );
-}
-
-/** The page's actions on a computer: one "Ações" button in the top bar, as on the panel. */
-function ActionsMenu({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const wrapper = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open]);
-  return (
-    <span className="actions-menu" ref={wrapper}>
-      <button className={`actions-trigger ${open ? 'active' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-          <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
-          <circle cx="15" cy="7" r="2.2" />
-          <circle cx="9" cy="17" r="2.2" />
-        </svg>
-        Ações
-      </button>
-      {open && (
-        <div
-          className="actions-popover production-actions-popover"
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button')) setOpen(false);
-          }}
-        >
-          {children}
-          <ThemeToggle withLabel />
-        </div>
-      )}
-    </span>
-  );
-}
-
-/** A line icon for an item of the actions menu. */
-function MenuIcon({ d }: { d: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
   );
 }

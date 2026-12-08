@@ -1,5 +1,6 @@
 'use client';
 
+import { MenuIcon, PageChrome } from './PageChrome';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import {
   Area,
@@ -245,7 +246,25 @@ export function MortarProduction({
 
   return (
     <>
-      <div className="heading">
+      <PageChrome
+        eyebrow="PRODUÇÃO · ARGAMASSA"
+        title="Produção"
+        actions={
+          user.role === 'master' ? (
+            <>
+              <button onClick={() => setOpeningStock(true)}>
+                <MenuIcon d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" />
+                Saldo inicial do estoque
+              </button>
+              <button onClick={() => setProductsOpen(true)}>
+                <MenuIcon d="M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z" />
+                Produtos e receitas
+              </button>
+            </>
+          ) : null
+        }
+      />
+      <div className="heading production-heading">
         <div>
           <div className="eyebrow">PRODUÇÃO · ARGAMASSA</div>
           <h1>Produção</h1>
@@ -253,14 +272,6 @@ export function MortarProduction({
             O balanço do que foi ensacado, como o estoque foi formado e como cada período se compara
             com os outros.
           </p>
-        </div>
-        <div className="toolbar-actions">
-          {user.role === 'master' && (
-            <>
-              <button onClick={() => setOpeningStock(true)}>Saldo inicial do estoque</button>
-              <button onClick={() => setProductsOpen(true)}>Produtos e receitas</button>
-            </>
-          )}
         </div>
       </div>
 
