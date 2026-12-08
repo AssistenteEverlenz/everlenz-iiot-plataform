@@ -303,7 +303,7 @@ function bShifts(m: Day) {
   if (!m.behind || m.behind.target == null) return block(HEAD_H + 150, ...p);
   const iy = HEAD_H + 168;
   const gap = m.behind.target - m.behind.value;
-  p.push(insight(iy, [`Se o ${m.behind.name} chegasse à meta, o dia teria `, B(`mais ${m.big(gap)} ${m.unit.name}`), m.target != null && m.total < m.target && gap >= m.target - m.total ? ': o suficiente para bater a meta do dia.' : '.']));
+  p.push(insight(iy, [`Se o turno ${m.behind.name} chegasse à meta, o dia teria `, B(`mais ${m.big(gap)} ${m.unit.name}`), m.target != null && m.total < m.target && gap >= m.target - m.total ? ': o suficiente para bater a meta do dia.' : '.']));
   return block(iy + 42, ...p);
 }
 
@@ -370,16 +370,18 @@ function bHours(m: Day) {
   }
   const slot = gw / m.hourly.length;
   const every = Math.ceil(m.hourly.length / 14);
+  // The flagged period's label goes on after every bar, or a neighbour bar covers it on a long day.
+  const labels: string[] = [];
   m.hourly.forEach((hour, i) => {
     const x = gx + i * slot;
     const isFlag = flagged === hour;
     if (hour.value > 0) {
       const bh = (hour.value / top) * gh;
       p.push(r(x + slot * 0.16, gy + gh - bh, slot * 0.68, bh, isFlag ? C.accent : C.pale, { rx: 2 }));
-      if (isFlag) p.push(t(x + slot / 2, gy + gh - bh - 8, m.big(hour.value), { size: 9, weight: 700, color: C.accent, anchor: 'middle' }));
+      if (isFlag) labels.push(t(x + slot / 2, gy + gh - bh - 8, m.big(hour.value), { size: 9, weight: 700, color: C.accent, anchor: 'middle' }));
     } else if (isFlag) {
       p.push(r(x + slot * 0.16, gy + gh - 2, slot * 0.68, 2, C.accent, { rx: 1 }));
-      p.push(t(x + slot / 2, gy + gh - 10, 'sem produção', { size: 8.5, weight: 700, color: C.accent, anchor: 'middle' }));
+      labels.push(t(x + slot / 2, gy + gh - 10, 'sem produção', { size: 8.5, weight: 700, color: C.accent, anchor: 'middle' }));
     }
     // Stopped minutes in the period, as a thin mark under the axis.
     const stoppedShare = (hour.idle + hour.manual) / (step * 60);
@@ -387,6 +389,7 @@ function bHours(m: Day) {
     if (i % every === 0 || isFlag)
       p.push(t(x + slot / 2, gy + gh + 20, clockOf(hour.hour), { size: 7.5, weight: isFlag ? 700 : 400, color: isFlag ? C.accent : C.muted, anchor: 'middle' }));
   });
+  p.push(...labels);
   const my = gy + gh - (mean / top) * gh;
   p.push(line(gx, my, gx + gw, my, C.text, 1.2, '4 3'));
   p.push(t(gx + gw, my - 5, `média ${m.big(mean)}`, { size: 8.5, color: C.text, anchor: 'end' }));
