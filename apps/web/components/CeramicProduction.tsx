@@ -64,7 +64,7 @@ type Day = Totals & {
   idle: number;
   products: Map<string, Totals>;
 };
-interface StopsData {
+export interface StopsData {
   time: {
     producing: number;
     idle: number;
@@ -215,7 +215,7 @@ const STATE_TEXT = {
 } as const;
 
 /** The period's shift rows folded into days, products and shifts. Partials never count twice. */
-function fold(rows: CeramicRow[]) {
+export function fold(rows: CeramicRow[]) {
   const counted = rows.filter((row) => row.source !== 'manual');
   const days = new Map<string, Day>();
   const products = new Map<string, Totals & { days: Set<string> }>();

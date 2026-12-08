@@ -18988,7 +18988,8 @@ body.print-prep::after {
   font-size: 15px;
   font-weight: 600;
 }
-.production-print {
+.production-print,
+.production-balance {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -19091,4 +19092,136 @@ body.print-prep .mp-chart.tall {
   .production-source-legend {
     display: none !important;
   }
+}
+
+/* ---- Balanço do mês (app/production/balanco): five A4 sheets, on screen and on paper ---- */
+.balance-page {
+  min-height: 100vh;
+  background: #e9edf1;
+  padding: 0 16px 40px;
+}
+.balance-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  max-width: 794px;
+  margin: 0 auto 20px;
+  padding: 14px 0;
+  background: #e9edf1;
+}
+.balance-back {
+  color: #1b5585;
+  font-weight: 600;
+  text-decoration: none;
+}
+.balance-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 180px;
+}
+.balance-title span {
+  color: #5b6570;
+  font-size: 13px;
+}
+.balance-month {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.balance-month select {
+  min-width: 0;
+  width: auto;
+}
+.balance-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+}
+.balance-status {
+  max-width: 794px;
+  margin: 40px auto;
+  color: #5b6570;
+}
+.balance-sheets {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+.balance-sheet {
+  width: 100%;
+  max-width: 794px;
+  background: #fff;
+  box-shadow: 0 10px 36px rgba(27, 85, 133, 0.15);
+  line-height: 0;
+}
+.balance-sheet svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media print {
+  @page balance {
+    size: A4;
+    margin: 0;
+  }
+  .balance-page {
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+  .balance-toolbar,
+  .balance-status {
+    display: none !important;
+  }
+  .balance-sheets {
+    display: block;
+  }
+  .balance-sheet {
+    page: balance;
+    width: 210mm;
+    max-width: none;
+    height: 297mm;
+    box-shadow: none;
+    overflow: hidden;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .balance-sheet:last-child {
+    break-after: auto;
+  }
+  .balance-sheet svg {
+    width: 210mm;
+    height: 297mm;
+  }
+}
+
+/* Montserrat, the brand face of printed documents (balanço do mês), served by the platform
+   itself: the CSP allows fonts from 'self' only. Variable font, 400–700, SIL OFL. */
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/montserrat/montserrat-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/montserrat/montserrat-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
 }

@@ -675,6 +675,23 @@ function ProductionPage() {
               </svg>
               Imprimir / PDF
             </button>
+            {/* The month on five A4 sheets, in its own tab, straight to the print dialog. */}
+            <button
+              type="button"
+              className="production-balance"
+              onClick={() =>
+                window.open(
+                  `/production/balanco?device=${deviceId}&month=${from.slice(0, 7)}&print=1`,
+                  '_blank',
+                )
+              }
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6M8 17v-3M12 17v-6M16 17v-4" />
+              </svg>
+              Balanço do mês
+            </button>
             {/* The plant's calendar affects every machine: master only. */}
             {user.role === 'master' && (
               <button onClick={() => setEditingShifts(true)}>Turnos da fábrica</button>
