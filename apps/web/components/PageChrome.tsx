@@ -18,8 +18,8 @@ export function PageChrome({
 }: {
   eyebrow: string;
   title: string;
-  /** The page's actions; null shows the menu with the theme switch alone. */
-  actions: ReactNode;
+  /** The page's actions; null shows the menu with the theme switch alone, undefined no menu. */
+  actions?: ReactNode;
 }) {
   const { slots } = usePlatform();
   return (
@@ -34,8 +34,8 @@ export function PageChrome({
           </div>,
           slots.header,
         )}
-      {slots.actions && createPortal(<ActionsMenu>{actions}</ActionsMenu>, slots.actions)}
-      {slots.fab && createPortal(<ActionsFab>{actions}</ActionsFab>, slots.fab)}
+      {actions !== undefined && slots.actions && createPortal(<ActionsMenu>{actions}</ActionsMenu>, slots.actions)}
+      {actions !== undefined && slots.fab && createPortal(<ActionsFab>{actions}</ActionsFab>, slots.fab)}
     </>
   );
 }

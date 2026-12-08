@@ -179,15 +179,6 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
   // The TV board fills the screen with no navigation: it runs unattended on a wall display.
   // It still sits after the session check, so it is never reachable without a login.
   if (pathname.endsWith('/tv')) return <div style={style}>{children}</div>;
-  // The monthly balance is a document: its sheets fill the page, with no navigation around them.
-  if (pathname.startsWith('/production/balanco'))
-    return (
-      <PlatformContext.Provider
-        value={{ ...session, branding, refreshSession, refreshBranding, slots }}
-      >
-        <div style={style}>{children}</div>
-      </PlatformContext.Provider>
-    );
 
   const masterNavigation =
     session.user.role === 'master'

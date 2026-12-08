@@ -19115,6 +19115,12 @@ body.print-prep .mp-chart.tall {
     min-height: 48px;
   }
 }
+.balance-pdf-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #8a3b2b;
+  font-size: 13px;
+}
 .balance-status {
   max-width: 794px;
   margin: 40px auto;
@@ -19147,6 +19153,17 @@ body.print-prep .mp-chart.tall {
     min-height: 0;
     padding: 0;
     background: none;
+  }
+  /* On screen the balance sits in the platform (menu, top bar, bottom bar); on paper only the
+     sheets are left. */
+  body:has(.balance-page) .platform-sidebar,
+  body:has(.balance-page) .platform-topbar,
+  body:has(.balance-page) .bottom-navigation {
+    display: none !important;
+  }
+  body:has(.balance-page) .platform-main {
+    margin: 0 !important;
+    padding: 0 !important;
   }
   .balance-toolbar,
   .balance-status {
