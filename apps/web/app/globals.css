@@ -18888,22 +18888,6 @@ a.home-plant:hover, a.home-plant:focus-visible { outline-color: var(--brand-acce
 
 /* ---------- Production page on phones ---------- */
 @media (max-width: 700px) {
-  /* Header actions: an even 2-column grid instead of buttons wrapping at random widths. */
-  .heading .toolbar-actions.production-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .heading .toolbar-actions.production-actions > button {
-    height: 46px;
-    padding: 6px 10px;
-    font-size: 13px;
-    line-height: 1.2;
-    white-space: normal;
-  }
-  .heading .toolbar-actions.production-actions > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
   /* Filters: equipment and period on full rows, the two selects side by side. */
   .production-filters {
     display: grid;
@@ -18988,12 +18972,33 @@ body.print-prep::after {
   font-size: 15px;
   font-weight: 600;
 }
-.production-print,
-.production-balance {
-  display: inline-flex;
+/* Production: the title sits in the top bar and the actions behind "Ações" (top bar on a
+   computer, bottom bar on a phone), so the tabs come first. The big heading is for paper only. */
+@media screen {
+  .production-heading {
+    display: none;
+  }
+  .platform-main > .production-heading + * {
+    margin-top: 0;
+  }
+}
+.production-head > div {
+  gap: 3px;
+}
+.production-head span {
+  color: color-mix(in srgb, var(--brand-accent, #12b8a6) 72%, #0b2028);
+  font-size: 10px;
+  letter-spacing: 1.8px;
+}
+.production-actions-popover > button,
+.production-actions-sheet > button {
+  display: flex !important;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
+  gap: 9px;
+}
+.production-actions-popover > button svg,
+.production-actions-sheet > button svg {
+  flex: none;
 }
 @media print {
   body.print-prep::after {

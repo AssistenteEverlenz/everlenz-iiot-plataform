@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { ActionModal } from '../../components/ActionModal';
 import { ProductionConfigModal } from '../../components/ProductionConfigModal';
@@ -19,6 +20,7 @@ import {
   type DetailData,
 } from '../../components/ShiftDetailModal';
 import { usePlatform } from '../../components/PlatformShell';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { MortarProduction } from '../../components/MortarProduction';
 import {
   CeramicProduction,
@@ -428,7 +430,7 @@ const cell = (value: string | number | null | undefined) =>
   String(value ?? '').replace(/[;\r\n]+/g, ' ');
 
 function ProductionPage() {
-  const { user } = usePlatform();
+  const { user, slots } = usePlatform();
   const search = useSearchParams();
   const devices = usePoll<Device[]>('/devices?limit=200&offset=0', 60000);
   const [deviceId, setDeviceId] = useState(search.get('device') ?? '');
@@ -645,6 +647,59 @@ function ProductionPage() {
     );
   }
 
+  // The header actions, shown as buttons on a computer and in the "Ações" sheet on a phone.
+  const actions = (
+    <>
+      {/* The report of what is on screen (tab, period, machine), on paper or as PDF. */}
+      <button type="button" className="production-print" onClick={() => printReport()}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9V3h12v6" />
+          <rect x="3" y="9" width="18" height="8" rx="2" />
+          <path d="M6 14h12v7H6z" />
+        </svg>
+        Imprimir / PDF
+      </button>
+      {/* The month on five A4 sheets, in its own tab, straight to the print dialog. */}
+      <button
+        type="button"
+        className="production-balance"
+        onClick={() =>
+          window.open(
+            `/production/balanco?device=${deviceId}&month=${from.slice(0, 7)}&print=1`,
+            '_blank',
+          )
+        }
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6M8 17v-3M12 17v-6M16 17v-4" />
+        </svg>
+        Balanço do mês
+      </button>
+      {/* The plant's calendar affects every machine: master only. */}
+      {user.role === 'master' && (
+        <button onClick={() => setEditingShifts(true)}>
+          <MenuIcon d="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" />
+          Turnos da fábrica
+        </button>
+      )}
+      <button onClick={() => setEditingConfig(true)}>
+        <MenuIcon d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+        Configurar equipamento
+      </button>
+      <button onClick={() => setCheckingHmi(true)}>
+        <MenuIcon d="M4 4h16v12H4zM8 20h8M12 16v4" />
+        Conferir com a IHM
+      </button>
+      {canMaintain && (
+        <button onClick={() => setCheckingData(true)}>
+          <MenuIcon d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4" />
+          Verificar dados
+        </button>
+      )}
+    </>
+  );
+
   // A mortar line has its own production page: bags, spouts, mix and stock, by day, week or month.
   // Its picker lists the other machines too, or a mixed plant could never leave it.
   if (device?.site_segment === 'argamassa')
@@ -658,49 +713,27 @@ function ProductionPage() {
     );
   return (
     <>
-      <div className="heading">
+      {/* As on the panel: the title lives in the top bar and the page's actions behind one "Ações"
+          button (top bar on a computer, middle of the bottom bar on a phone), so the tabs and the
+          numbers are the first thing on screen. The big heading is kept for paper only. */}
+      {slots.header &&
+        createPortal(
+          <div className="equipment-head production-head">
+            <div>
+              <span>PRODUÇÃO</span>
+              <strong>Histórico de produção</strong>
+            </div>
+          </div>,
+          slots.header,
+        )}
+      {device && slots.actions && createPortal(<ActionsMenu>{actions}</ActionsMenu>, slots.actions)}
+      {device && slots.fab && createPortal(<ActionsFab>{actions}</ActionsFab>, slots.fab)}
+      <div className="heading production-heading">
         <div>
           <div className="eyebrow">PRODUÇÃO</div>
           <h1>Histórico de produção</h1>
           <p>O que, quanto e quando cada turno produziu, com meta e aproveitamento da máquina.</p>
         </div>
-        {device && (
-          <div className="toolbar-actions production-actions">
-            {/* The report of what is on screen (tab, period, machine), on paper or as PDF. */}
-            <button type="button" className="production-print" onClick={() => printReport()}>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6 9V3h12v6" />
-                <rect x="3" y="9" width="18" height="8" rx="2" />
-                <path d="M6 14h12v7H6z" />
-              </svg>
-              Imprimir / PDF
-            </button>
-            {/* The month on five A4 sheets, in its own tab, straight to the print dialog. */}
-            <button
-              type="button"
-              className="production-balance"
-              onClick={() =>
-                window.open(
-                  `/production/balanco?device=${deviceId}&month=${from.slice(0, 7)}&print=1`,
-                  '_blank',
-                )
-              }
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <path d="M14 2v6h6M8 17v-3M12 17v-6M16 17v-4" />
-              </svg>
-              Balanço do mês
-            </button>
-            {/* The plant's calendar affects every machine: master only. */}
-            {user.role === 'master' && (
-              <button onClick={() => setEditingShifts(true)}>Turnos da fábrica</button>
-            )}
-            <button onClick={() => setEditingConfig(true)}>Configurar equipamento</button>
-            <button onClick={() => setCheckingHmi(true)}>Conferir com a IHM</button>
-            {canMaintain && <button onClick={() => setCheckingData(true)}>Verificar dados</button>}
-          </div>
-        )}
       </div>
 
       {/* On paper the filters are gone: the sheet still says what it shows. */}
@@ -1769,5 +1802,93 @@ export default function Production() {
     <Suspense>
       <ProductionPage />
     </Suspense>
+  );
+}
+
+/** The page's actions on a phone: a round "Ações" button in the bottom bar opening a sheet. */
+function ActionsFab({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className={`bottom-fab ${open ? 'active' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+            <circle cx="15" cy="7" r="2.2" />
+            <circle cx="9" cy="17" r="2.2" />
+          </svg>
+        </span>
+        Ações
+      </button>
+      {/* On the body: the bottom bar's blur would trap a fixed backdrop inside the bar. */}
+      {open &&
+        createPortal(
+          <div className="mobile-menu-backdrop" onClick={() => setOpen(false)}>
+            <section
+              className="mobile-menu-sheet actions-sheet production-actions-sheet"
+              onClick={(event) => {
+                event.stopPropagation();
+                // Any action closes the sheet; the modal or the new tab it opens takes over.
+                if ((event.target as HTMLElement).closest('button')) setOpen(false);
+              }}
+            >
+              {children}
+              <ThemeToggle withLabel />
+            </section>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/** The page's actions on a computer: one "Ações" button in the top bar, as on the panel. */
+function ActionsMenu({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const wrapper = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  return (
+    <span className="actions-menu" ref={wrapper}>
+      <button className={`actions-trigger ${open ? 'active' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+          <circle cx="15" cy="7" r="2.2" />
+          <circle cx="9" cy="17" r="2.2" />
+        </svg>
+        Ações
+      </button>
+      {open && (
+        <div
+          className="actions-popover production-actions-popover"
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('button')) setOpen(false);
+          }}
+        >
+          {children}
+          <ThemeToggle withLabel />
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** A line icon for an item of the actions menu. */
+function MenuIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
 }
