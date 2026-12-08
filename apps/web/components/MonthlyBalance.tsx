@@ -432,7 +432,8 @@ type Balance = ReturnType<typeof buildBalance>;
 
 // ---------- frame ----------
 const BAND = 440;
-function band(m: Balance) {
+/** The dark brand band of a report's first sheet: lettering, neon symbol, energy line. */
+export function brandBand(label: string, title: string, subtitle: string) {
   const rad = 50;
   const cx = W - PX - rad;
   const cy = 74;
@@ -445,27 +446,32 @@ function band(m: Balance) {
     energyLine(0, cx, cy, rad),
     symbolNeon(cx, cy, rad),
     lettering(PX, lineY - 40, 18, '#FFFFFF'),
-    t(PX, lineY + 30, 'BALANÇO DE PRODUÇÃO', { size: 7.5, weight: 500, color: '#6FA8E6', spacing: 3.75 }),
-    t(cx - rad - 28, lineY - 26, `${m.monthName[0].toUpperCase()}${m.monthName.slice(1)} de ${m.year}`, { size: 13, weight: 600, color: '#FFFFFF', anchor: 'end' }),
-    t(cx - rad - 28, lineY - 10, `${m.siteName} · ${m.deviceName}`, { size: 10, weight: 500, color: '#C7D0D9', anchor: 'end' }),
+    t(PX, lineY + 30, label, { size: 7.5, weight: 500, color: '#6FA8E6', spacing: 3.75 }),
+    t(cx - rad - 28, lineY - 26, title, { size: 13, weight: 600, color: '#FFFFFF', anchor: 'end' }),
+    t(cx - rad - 28, lineY - 10, subtitle, { size: 10, weight: 500, color: '#C7D0D9', anchor: 'end' }),
   ].join('');
 }
-function head(m: Balance) {
+/** The light header of a report's following sheets. */
+export function brandHead(label: string, title: string, subtitle: string) {
   return [
     symbolFlat(PX + 14, 66, 14),
     lettering(PX + 38, 60, 12, C.text),
-    t(PX + 38, 88, 'BALANÇO DE PRODUÇÃO', { size: 6.5, weight: 500, color: C.primary, spacing: 3.25 }),
-    t(W - PX, 66, `${m.monthName[0].toUpperCase()}${m.monthName.slice(1)} de ${m.year}`, { size: 11, weight: 600, color: C.text, anchor: 'end' }),
-    t(W - PX, 82, `${m.siteName} · ${m.deviceName}`, { size: 10, color: C.muted, anchor: 'end' }),
+    t(PX + 38, 88, label, { size: 6.5, weight: 500, color: C.primary, spacing: 3.25 }),
+    t(W - PX, 66, title, { size: 11, weight: 600, color: C.text, anchor: 'end' }),
+    t(W - PX, 82, subtitle, { size: 10, color: C.muted, anchor: 'end' }),
     line(PX, 104, W - PX, 104),
   ].join('');
 }
+const monthTitle = (m: Balance) => `${m.monthName[0].toUpperCase()}${m.monthName.slice(1)} de ${m.year}`;
+const band = (m: Balance) => brandBand('BALANÇO DE PRODUÇÃO', monthTitle(m), `${m.siteName} · ${m.deviceName}`);
+const head = (m: Balance) => brandHead('BALANÇO DE PRODUÇÃO', monthTitle(m), `${m.siteName} · ${m.deviceName}`);
 const FOOT_ICON: Record<string, (x: number, y: number) => string> = {
   whats: (x, y) => `<path d="M${x + 1.2} ${y + 10.6} l0.8 -2.8 a5.2 5.2 0 1 1 2 2 z" />`,
   insta: (x, y) => `<rect x="${x + 0.8}" y="${y + 0.8}" width="9.4" height="9.4" rx="2.8"/><circle cx="${x + 5.5}" cy="${y + 5.5}" r="2.2"/><circle cx="${x + 8}" cy="${y + 3}" r="0.4" fill="#7D8792"/>`,
   mail: (x, y) => `<rect x="${x + 0.6}" y="${y + 1.8}" width="9.8" height="7.4" rx="1.4"/><path d="M${x + 0.9} ${y + 2.4} l4.6 3.6 l4.6 -3.6"/>`,
 };
-function foot(page: number, m: Balance) {
+/** The footer of every sheet: contacts, the period, the page number and the symbol. */
+export function brandFoot(page: number, period: string) {
   const y = H - 46;
   let x = PX;
   const parts = [line(PX, H - 72, W - PX, H - 72)];
@@ -478,12 +484,14 @@ function foot(page: number, m: Balance) {
     parts.push(t(x + 16, y, text, { size: 9, weight: 500, color: '#7D8792', spacing: 0.6 }));
     x += 16 + text.length * 5.6 + 26;
   }
-  parts.push(t(W - PX - 64, y, m.partial ? `até ${brDay(m.through)}` : `${brDay(m.first)} a ${brDay(m.last)}`, { size: 8.5, color: C.soft, anchor: 'end' }));
+  parts.push(t(W - PX - 64, y, period, { size: 8.5, color: C.soft, anchor: 'end' }));
   parts.push(t(W - PX - 26, y, String(page).padStart(2, '0'), { size: 10, weight: 600, color: C.primary, anchor: 'end' }));
   parts.push(symbolFlat(W - PX - 9, y - 3.5, 9));
   return parts.join('');
 }
-const sheet = (body: string) =>
+const foot = (page: number, m: Balance) =>
+  brandFoot(page, m.partial ? `até ${brDay(m.through)}` : `${brDay(m.first)} a ${brDay(m.last)}`);
+export const sheet = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${symbolDefs}</defs>${r(0, 0, W, H, '#FFFFFF')}${body}</svg>`;
 
 // ---------- page 1: the month ----------
@@ -1069,6 +1077,11 @@ export function balancePages(input: BalanceInput) {
     page(4, 140, [bTime(m), bStops(m)], 56),
     page(5, 140, [bShifts(m), bProducts(m), bCheck(m)], 48),
   ];
+  return uniqueIds(pages);
+}
+
+/** Sheets shown on one page must not share ids: each sheet's get a suffix of their own. */
+export function uniqueIds(pages: string[]) {
   return pages.map((svg, i) =>
     svg
       .replace(/id="([^"]+)"/g, `id="$1-p${i}"`)
@@ -1076,3 +1089,9 @@ export function balancePages(input: BalanceInput) {
       .replace(/href="#([^"]+)"/g, `href="#$1-p${i}"`),
   );
 }
+
+export const kit = {
+  W, H, PX, CW, C, HEAD_H, nf, pct, t, rich, r, line, B, hours, span, brDay,
+  icon, tile, opener, insight, block, stack, empty,
+};
+export type { Part, Block };

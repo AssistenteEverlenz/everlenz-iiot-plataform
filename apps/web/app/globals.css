@@ -19115,6 +19115,33 @@ body.print-prep .mp-chart.tall {
     min-height: 48px;
   }
 }
+/* A report opened from a modal (the day/shift report): over the whole screen; on paper the
+   sheets alone. */
+.report-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow-y: auto;
+}
+/* A notice raised from the report (avisar) shows over it. */
+body:has(.report-overlay) .modal-backdrop:has(.action-modal) {
+  z-index: 2100;
+}
+.report-overlay-back {
+  border: 0;
+  background: transparent;
+  color: #1b5585;
+  font-weight: 600;
+}
+@media print {
+  body:has(.report-overlay) > :not(.report-overlay) {
+    display: none !important;
+  }
+  .report-overlay {
+    position: static;
+    overflow: visible;
+  }
+}
 .balance-pdf-error {
   flex-basis: 100%;
   margin: 0;

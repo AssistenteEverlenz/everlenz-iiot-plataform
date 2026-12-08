@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { toCeramicRow, type StopsData } from '../../../components/CeramicProduction';
 import { usePoll, type Device } from '../../../components/data';
 import {
@@ -11,8 +11,7 @@ import {
 } from '../../../components/MonthlyBalance';
 import { usePlatform } from '../../../components/PlatformShell';
 import { PageChrome } from '../../../components/PageChrome';
-import { avisar } from '../../../components/Dialogs';
-import { sheetsToPdf, shareOrDownload } from '../../../components/sheetsToPdf';
+import { fileSlug, Sheets, SheetsButton } from '../../../components/ReportSheets';
 
 /*
  * Balanço do mês: the month of one line on five A4 sheets. Opened from the Produção page in a
@@ -49,7 +48,6 @@ function Balance() {
     return asked && /^\d{4}-\d{2}$/.test(asked) ? asked : today.slice(0, 7);
   });
   const wantsPrint = search.get('print') === '1';
-  const printed = useRef(false);
 
   const { from, to } = monthBounds(month);
   const until = to < today ? to : today;
@@ -119,70 +117,8 @@ function Balance() {
     document.title = device ? `Balanço ${monthLabel(month)} · ${device.name}` : 'Balanço do mês';
   }, [device, month]);
 
-  // A phone has no print: its "print" is the share sheet, which a page reaches only with a file
-  // and only straight from a tap. So on a phone the PDF is built as soon as the sheets show, and the
-  // button hands it to the share sheet. A computer prints, as it always did.
-  const [phone, setPhone] = useState(false);
-  useEffect(() => setPhone(window.matchMedia('(pointer: coarse)').matches), []);
-  const [pdf, setPdf] = useState<{ file: File | null; error: string | null } | null>(null);
   const docTitle = device ? `Balanço ${monthLabel(month)} · ${device.name}` : 'Balanço do mês';
-  useEffect(() => {
-    if (!phone || !pages || !device) return;
-    let gone = false;
-    setPdf({ file: null, error: null });
-    const slug = device.name
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    sheetsToPdf(pages, `balanco-${month}-${slug}.pdf`, docTitle)
-      .then((file) => {
-        if (!gone) setPdf({ file, error: null });
-      })
-      .catch((error: unknown) => {
-        if (!gone) setPdf({ file: null, error: error instanceof Error ? error.message : String(error) });
-      });
-    return () => {
-      gone = true;
-    };
-  }, [phone, pages, device, month, docTitle]);
-  function share() {
-    if (!pdf?.file) return;
-    shareOrDownload(pdf.file, docTitle).catch((error: unknown) => {
-      void avisar({
-        titulo: 'Não foi possível compartilhar',
-        texto: error instanceof Error ? error.message : String(error),
-      });
-    });
-  }
-  async function print() {
-    const fontsIn =
-      document.fonts.check('400 12px Montserrat') &&
-      document.fonts.check('600 12px Montserrat') &&
-      document.fonts.check('700 12px Montserrat');
-    if (fontsIn) {
-      window.print();
-      return;
-    }
-    try {
-      await Promise.all([
-        document.fonts.load('400 12px Montserrat'),
-        document.fonts.load('600 12px Montserrat'),
-        document.fonts.load('700 12px Montserrat'),
-      ]);
-      await document.fonts.ready;
-    } catch {
-      // Without the font the sheet still prints, in the fallback face.
-    }
-    window.print();
-  }
-  useEffect(() => {
-    if (!wantsPrint || phone || !pages || printed.current) return;
-    printed.current = true;
-    const timer = setTimeout(() => void print(), 400);
-    return () => clearTimeout(timer);
-  }, [wantsPrint, phone, pages]);
+  const fileName = `balanco-${month}-${fileSlug(device?.name ?? 'linha')}.pdf`;
 
   const months = Array.from({ length: 13 }, (_, i) => shiftMonth(today.slice(0, 7), -i));
 
@@ -203,24 +139,7 @@ function Balance() {
             ))}
           </select>
         </label>
-        {phone ? (
-          <button type="button" className="primary-button balance-print" disabled={!pdf?.file} onClick={share}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13" />
-            </svg>
-            {pdf?.file ? 'Compartilhar PDF' : pdf?.error ? 'PDF indisponível' : pages ? 'Gerando o PDF…' : 'Carregando…'}
-          </button>
-        ) : (
-          <button type="button" className="primary-button balance-print" disabled={!pages} onClick={() => void print()}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 9V3h12v6" />
-              <rect x="3" y="9" width="18" height="8" rx="2" />
-              <path d="M6 14h12v7H6z" />
-            </svg>
-            Imprimir / salvar PDF
-          </button>
-        )}
-        {phone && pdf?.error && <p className="balance-pdf-error">Não foi possível gerar o PDF: {pdf.error}</p>}
+        <SheetsButton pages={pages} fileName={fileName} title={docTitle} autoPrint={wantsPrint} />
       </header>
       {!deviceId ? (
         <p className="balance-status">Abra o balanço pela tela de Produção, com uma linha escolhida.</p>
@@ -229,11 +148,7 @@ function Balance() {
       ) : !pages ? (
         <p className="balance-status">Montando o balanço de {monthLabel(month).toLowerCase()}…</p>
       ) : (
-        <div className="balance-sheets">
-          {pages.map((svg, index) => (
-            <div key={index} className="balance-sheet" dangerouslySetInnerHTML={{ __html: svg }} />
-          ))}
-        </div>
+        <Sheets pages={pages} />
       )}
     </div>
   );

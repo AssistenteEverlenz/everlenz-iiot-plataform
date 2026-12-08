@@ -28,6 +28,8 @@ import {
   type CeramicTab,
 } from '../../components/CeramicProduction';
 import { mutate, usePoll, type Device } from '../../components/data';
+import { dailyPages } from '../../components/DailyReport';
+import { fileSlug, ReportOverlay } from '../../components/ReportSheets';
 import { printReport } from '../../components/printReport';
 import {
   duration,
@@ -1191,6 +1193,8 @@ function ProductionPage() {
         <DetailModal
           deviceId={deviceId}
           deviceCode={device?.device_code ?? 'equipamento'}
+          deviceName={device?.name ?? ''}
+          siteName={device?.site_name ?? ''}
           row={detail.row}
           view={detail.view}
           onClose={() => setDetail(null)}
@@ -1506,12 +1510,16 @@ function ShiftsModal({
 function DetailModal({
   deviceId,
   deviceCode,
+  deviceName,
+  siteName,
   row,
   view,
   onClose,
 }: {
   deviceId: string;
   deviceCode: string;
+  deviceName: string;
+  siteName: string;
   row: Row;
   view: 'shift' | 'day';
   onClose: () => void;
@@ -1527,7 +1535,11 @@ function DetailModal({
   const chosen = part ? (row.parts.find((item) => item.key === part) ?? row) : row;
   const shown = part ? chosen : row;
   const shownView: 'shift' | 'day' = part ? 'shift' : view;
-  const shifts = [...row.parts].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
+  // Kept stable between renders: the report sheets are built from it.
+  const shifts = useMemo(
+    () => [...row.parts].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '')),
+    [row.parts],
+  );
 
   const params = new URLSearchParams({
     date: shown.date,
@@ -1643,8 +1655,50 @@ function DetailModal({
     );
   }
 
-  // The page under the report is hidden by the print rules while printing-detail is on.
-  const printDetail = () => printReport('detail');
+  // The report on paper: two A4 sheets in the identity of the monthly balance (DailyReport),
+  // printed on a computer and shared as a PDF on a phone.
+  const [reportOpen, setReportOpen] = useState(false);
+  const reportPages = useMemo(() => {
+    if (!reportOpen || !detail.data) return null;
+    const asPart = (item: Row) => ({
+      name: item.shift,
+      start: item.start,
+      end: item.end,
+      pieces: item.pieces,
+      milheiros: item.milheiros,
+      pallets: item.pallets,
+      tons: item.tons,
+      target: item.target,
+      producing: item.producing,
+      idle: item.idle,
+      manual: item.manual,
+    });
+    return dailyPages({
+      kind: shownView,
+      deviceName,
+      siteName,
+      date: shown.date,
+      shiftName: shown.shift,
+      start: shown.start,
+      end: shown.end,
+      open: shown.open,
+      offShift: shown.offShift,
+      totals: { pieces: shown.pieces, milheiros: shown.milheiros, pallets: shown.pallets, tons: shown.tons },
+      time: { producing: shown.producing, idle: shown.idle, manual: shown.manual, offline: shown.offline, planned: shown.planned },
+      target: shown.target,
+      targetMetric: shown.targetMetric,
+      products: shown.products,
+      parts: shownView === 'day' && shifts.length > 1 ? shifts.map(asPart) : [],
+      hours: charts.data?.hours ?? [],
+      pallets: charts.data?.pallets ?? [],
+      board: detail.data,
+    });
+  }, [reportOpen, detail.data, charts.data, shown, shownView, shifts, deviceName, siteName]);
+  const reportTitle =
+    shownView === 'day'
+      ? `Relatório do dia ${brDate(shown.date)} · ${deviceName}`
+      : `Relatório do turno ${shown.shift} ${brDate(shown.date)} · ${deviceName}`;
+  const reportFile = `relatorio-${shownView === 'day' ? 'dia' : 'turno'}-${shown.date}${shownView === 'day' ? '' : `-${fileSlug(shown.shift)}`}-${fileSlug(deviceName || deviceCode)}.pdf`;
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
@@ -1669,7 +1723,7 @@ function DetailModal({
             <button type="button" disabled={!detail.data} onClick={exportDetail}>
               Exportar CSV
             </button>
-            <button type="button" disabled={!detail.data} onClick={printDetail}>
+            <button type="button" disabled={!detail.data} onClick={() => setReportOpen(true)}>
               Imprimir / PDF
             </button>
           </div>
@@ -1792,6 +1846,16 @@ function DetailModal({
               calculatedSettings={stored?.calculated ?? config.data?.calculated ?? []}
               detailWindow={photoWindow(stored)}
             />
+            {reportOpen && reportPages && (
+              <ReportOverlay
+                pages={reportPages}
+                heading={shownView === 'day' ? 'Relatório do dia' : 'Relatório do turno'}
+                subheading={`${brDate(shown.date)}${shownView === 'day' ? '' : ` · ${shown.shift}`} · ${deviceName}`}
+                fileName={reportFile}
+                title={reportTitle}
+                onClose={() => setReportOpen(false)}
+              />
+            )}
             <div className="production-detail-charts">
               <div className="shift-section-title">Como foi a produção</div>
               <ShiftDetailCharts
