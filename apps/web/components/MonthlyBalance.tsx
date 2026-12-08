@@ -259,6 +259,17 @@ export function buildBalance(input: BalanceInput) {
       off: !future && produced === 0 && dayTarget === 0,
     });
   }
+  // The forecast at the current pace: what the line made per working day so far (days with a goal,
+  // idle ones included), carried over the working days still ahead. Without goals, per calendar day.
+  const past = days.filter((day) => !day.future);
+  const withGoal = days.some((day) => day.planned > 0);
+  const scheduled = past.filter((day) => day.planned > 0);
+  const basis = withGoal ? scheduled : past;
+  const pace = basis.length ? basis.reduce((sum, day) => sum + day.produced, 0) / basis.length : 0;
+  const forecast = partial && pace > 0
+    ? past.reduce((sum, day) => sum + day.produced, 0) +
+      days.filter((day) => day.future && (!withGoal || day.planned > 0)).length * pace
+    : null;
   const worked = days.filter((day) => day.produced > 0);
   const judged = days.filter((day) => day.ratio != null && !day.open);
   const met = judged.filter((day) => (day.ratio ?? 0) >= 1).length;
@@ -375,6 +386,9 @@ export function buildBalance(input: BalanceInput) {
     total,
     target,
     monthGoal: days.reduce((sum, day) => sum + day.planned, 0),
+    pace,
+    withGoal,
+    forecast,
     achieved: now.achieved,
     reached,
     missing,
@@ -488,9 +502,11 @@ function heroBlock(m: Balance) {
   // A month still running says what the whole month asks for and what is left of it.
   if (m.partial && m.monthGoal > 0)
     p.push(rich(PX, 370, [['Meta do mês ', { color: '#C7D0D9' }], [m.big(m.monthGoal), { weight: 700, color: '#FFFFFF' }], m.monthGoal > m.achieved ? ` · faltam ${m.big(m.monthGoal - m.achieved)}` : ' · batida'], { size: 11, color: '#C7D0D9' }));
+  if (m.forecast != null)
+    p.push(rich(PX, 390, [['No ritmo atual: ', { color: '#C7D0D9' }], [m.big(m.forecast), { weight: 700, color: '#FFFFFF' }], m.monthGoal > 0 ? ` (${pct(m.forecast / m.monthGoal)} da meta)` : ''], { size: 11, color: '#C7D0D9' }));
   const extra = m.target > 0 ? m.total - m.achieved : 0;
   if (extra > Math.max(0.5, m.total * 0.005))
-    p.push(rich(PX, 390, [['+ ', { color: '#6FB4FF', weight: 600 }], `${m.big(extra)} em dias sem meta`], { size: 11, color: '#C7D0D9' }));
+    p.push(rich(PX, m.forecast != null ? 410 : 390, [['+ ', { color: '#6FB4FF', weight: 600 }], `${m.big(extra)} em dias sem meta`], { size: 11, color: '#C7D0D9' }));
   // The path of the month: the total climbing day by day, the goal dashed beside it.
   const x0 = PX + 270;
   const x1 = W - PX - 74;
@@ -506,18 +522,30 @@ function heroBlock(m: Balance) {
   const made: Array<[number, number]> = [[0.5, 0]];
   const planned: Array<[number, number]> = [[0.5, 0]];
   let todayAt = 0;
+  // The forecast at the current pace: what the line made per working day so far (days with a goal,
+  // idle ones included), carried over the working days still ahead. Without goals, per calendar day.
+  const { pace, withGoal } = m;
+  const forecastSeries: Array<[number, number]> = [];
+  let cf = 0;
   for (const day of m.days) {
     ct += day.planned;
     planned.push([day.d + 0.5, ct]);
-    if (day.future) continue;
+    if (day.future) {
+      cf += !withGoal || day.planned > 0 ? pace : 0;
+      forecastSeries.push([day.d + 0.5, cf]);
+      continue;
+    }
     cp += day.produced;
+    cf = cp;
     made.push([day.d + 0.5, cp]);
     todayAt = planned.length - 1;
   }
+  const forecasting = m.partial && pace > 0 && forecastSeries.length > 0;
   // Room above the higher line for the flag and its label, clear of the legend.
-  const top = Math.max(cp, ct, 1) * 1.22;
+  const top = Math.max(cp, ct, forecasting ? cf : 0, 1) * 1.22;
   const Y = (v: number) => y1 - (v / top) * (y1 - y0);
   for (const [d, a] of made) prod.push([X(d), Y(a)]);
+  const forecast: Array<[number, number]> = forecasting ? [prod.at(-1)!, ...forecastSeries.map(([d, v]): [number, number] => [X(d), Y(v)])] : [];
   // The goal is drawn for the whole month: up to today as reported, after today as foreseen.
   planned.forEach(([d, b], i) => {
     if (i <= todayAt) goal.push([X(d), Y(b)]);
@@ -527,6 +555,7 @@ function heroBlock(m: Balance) {
   p.push(line(x0, y1, x1, y1, '#2A3340', 1));
   if (ct > 0) p.push(`<polyline points="${pts(goal)}" fill="none" stroke="#7D8792" stroke-width="1.4" stroke-dasharray="4 4"/>`);
   if (ct > 0 && ahead.length > 1) p.push(`<polyline points="${pts(ahead)}" fill="none" stroke="#4E5864" stroke-width="1.2" stroke-dasharray="2 4"/>`);
+  if (forecast.length > 1) p.push(`<polyline points="${pts(forecast)}" fill="none" stroke="#6FB4FF" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round" opacity=".9"/>`);
   const box = `x="${x0 - 20}" y="${y0 - 30}" width="${x1 - x0 + 40}" height="${y1 - y0 + 60}"`;
   p.push(`<defs><filter id="pathHalo" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="3.5"/></filter><filter id="pathSoft" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="0.5"/></filter></defs>`);
   const neon = (color: string, w: number) => `<polyline points="${pts(prod)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -535,15 +564,39 @@ function heroBlock(m: Balance) {
   if (ct > 0) {
     const [gx, gy] = (ahead.length > 1 ? ahead : goal).at(-1)!;
     p.push(line(gx, gy, gx, gy - 26, '#C7D0D9', 1.4), `<path d="M${gx} ${gy - 26} l14 5 l-14 5 z" fill="#6FA8E6"/>`);
-    p.push(t(gx - 6, gy - 30, `${m.partial ? 'Meta do mês' : 'Meta'} ${m.big(ct)}`, { size: 10, weight: 600, color: '#FFFFFF', anchor: 'end' }));
+    const goalLabel = `${m.partial ? 'Meta do mês' : 'Meta'} ${m.big(ct)}`;
+    const gw = goalLabel.length * 5.1 + 6;
+    // A dark patch behind it, so a forecast line passing by never runs through the text.
+    if (forecast.length > 1) p.push(r(gx - 6 - gw - 3, gy - 40, gw + 6, 14, '#0F1216', { rx: 3 }));
+    p.push(t(gx - 6, gy - 30, goalLabel, { size: 10, weight: 600, color: '#FFFFFF', anchor: 'end' }));
   }
   p.push(`<circle cx="${px}" cy="${py}" r="5" fill="#EEF6FF" stroke="#3D9BFF" stroke-width="2.5"/>`);
-  // Near the axis the two labels go above the dot, clear of the day labels under the axis.
+  // With a forecast running on to the right, the labels sit above-left of the dot (the empty side of
+  // a climbing line). Otherwise to the right, lifted above the dot when it lies on the axis.
+  // With a forecast the total alone stands above-left of the dot, on a dark patch (the shortfall to
+  // date is already in the text on the left).
+  if (forecast.length > 1) {
+    const label = m.big(m.total);
+    const tw = label.length * 6.4 + 8;
+    p.push(r(px - 8 - tw, py - 24, tw, 16, '#0F1216', { rx: 3 }));
+    p.push(t(px - 12, py - 12, label, { size: 11, weight: 700, color: '#EEF6FF', anchor: 'end' }));
+  }
   const lift = py > y1 - 26 ? -26 : 0;
-  p.push(t(px + 12, py + 6 + lift, m.big(m.total), { size: 11, weight: 700, color: '#EEF6FF' }));
-  if (m.missing > 0) p.push(t(px + 12, py + 20 + lift, m.partial ? `${m.big(m.missing)} abaixo até hoje` : `faltaram ${m.big(m.missing)}`, { size: 8.5, weight: 500, color: '#6FA8E6' }));
-  // Two weak days close together would print their labels on top of each other: the later one
-  // goes under its point instead.
+  const lx0 = px + 12;
+  const anchor = 'start';
+  if (forecast.length <= 1) p.push(t(lx0, py + 6 + lift, m.big(m.total), { size: 11, weight: 700, color: '#EEF6FF', anchor }));
+  if (m.missing > 0 && forecast.length <= 1) p.push(t(lx0, py + 20 + lift, m.partial ? `${m.big(m.missing)} abaixo até hoje` : `faltaram ${m.big(m.missing)}`, { size: 8.5, weight: 500, color: '#6FA8E6', anchor }));
+  // Where the month lands at the current pace, named at the end of the dotted line (below it when
+  // it would run into the goal's flag).
+  if (forecast.length > 1) {
+    const [fx, fy] = forecast.at(-1)!;
+    const [gx, gy] = ct > 0 ? (ahead.length > 1 ? ahead : goal).at(-1)! : [fx, -999];
+    const clash = Math.abs(fx - gx) < 2 && fy + 16 > gy - 32 && fy - 8 < gy - 12;
+    const fyLabel = clash ? Math.max(fy, gy) + 16 : fy + 4;
+    p.push(`<circle cx="${fx}" cy="${fy}" r="3" fill="#0B0D10" stroke="#6FB4FF" stroke-width="1.6"/>`);
+    p.push(t(fx + 8, fyLabel, m.big(cf), { size: 10, weight: 700, color: '#A8D2FF' }));
+    p.push(t(fx + 8, fyLabel + 11, 'no ritmo atual', { size: 7.5, weight: 500, color: '#6FA8E6' }));
+  }
   // The label sits beside its point on the empty side of a climbing line (left), on a dark patch so
   // the neon never runs through it; a second label close by goes below-right.
   let lastLabel = -Infinity;
@@ -568,6 +621,10 @@ function heroBlock(m: Balance) {
   p.push(line(x0, ly - 3, x0 + 16, ly - 3, '#3D9BFF', 3), t(x0 + 22, ly, 'produzido', { size: 8.5, color: '#C7D0D9' }));
   if (ct > 0) p.push(line(x0 + 84, ly - 3, x0 + 100, ly - 3, '#7D8792', 1.4, '4 3'), t(x0 + 106, ly, 'meta acumulada', { size: 8.5, color: '#C7D0D9' }));
   if (ct > 0 && ahead.length > 1) p.push(line(x0 + 186, ly - 3, x0 + 202, ly - 3, '#4E5864', 1.2, '2 3'), t(x0 + 208, ly, 'meta prevista', { size: 8.5, color: '#C7D0D9' }));
+  if (forecast.length > 1) {
+    const fl = ct > 0 && ahead.length > 1 ? x0 + 280 : ct > 0 ? x0 + 186 : x0 + 84;
+    p.push(`<line x1="${fl}" y1="${ly - 3}" x2="${fl + 16}" y2="${ly - 3}" stroke="#6FB4FF" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round"/>`, t(fl + 22, ly, 'no ritmo atual', { size: 8.5, color: '#C7D0D9' }));
+  }
   return p.join('');
 }
 function bFigures(m: Balance) {
