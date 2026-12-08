@@ -1087,7 +1087,7 @@ function PaceChart({
             <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
             <YAxis
               tick={AXIS}
-              width={52}
+              width={66}
               tickLine={false}
               axisLine={false}
               tickFormatter={(v: number) => formatNumber(v)}

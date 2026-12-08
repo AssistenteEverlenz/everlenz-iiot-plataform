@@ -27,6 +27,7 @@ import {
   type CeramicTab,
 } from '../../components/CeramicProduction';
 import { mutate, usePoll, type Device } from '../../components/data';
+import { printReport } from '../../components/printReport';
 import {
   duration,
   formatNumber,
@@ -665,6 +666,15 @@ function ProductionPage() {
         </div>
         {device && (
           <div className="toolbar-actions production-actions">
+            {/* The report of what is on screen (tab, period, machine), on paper or as PDF. */}
+            <button type="button" className="production-print" onClick={() => printReport()}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9V3h12v6" />
+                <rect x="3" y="9" width="18" height="8" rx="2" />
+                <path d="M6 14h12v7H6z" />
+              </svg>
+              Imprimir / PDF
+            </button>
             {/* The plant's calendar affects every machine: master only. */}
             {user.role === 'master' && (
               <button onClick={() => setEditingShifts(true)}>Turnos da fábrica</button>
@@ -675,6 +685,14 @@ function ProductionPage() {
           </div>
         )}
       </div>
+
+      {/* On paper the filters are gone: the sheet still says what it shows. */}
+      {device && (
+        <p className="print-only production-print-scope">
+          {device.name} · {device.site_name} · {brDate(from)} a {brDate(to)}
+          {shiftFilter ? ` · ${shiftFilter}` : ''}
+        </p>
+      )}
 
       <CeramicTabs tab={tab} onPick={setTab} />
 
@@ -931,7 +949,7 @@ function ProductionPage() {
                   <button onClick={exportCsv} disabled={!rows.length}>
                     Exportar CSV
                   </button>
-                  <button onClick={() => window.print()} disabled={!rows.length}>
+                  <button onClick={() => printReport()} disabled={!rows.length}>
                     Imprimir / PDF
                   </button>
                   {deviceId && (
@@ -1565,16 +1583,8 @@ function DetailModal({
     );
   }
 
-  function printDetail() {
-    // The page under the report is hidden by the print rules while this class is on.
-    document.body.classList.add('printing-detail');
-    const done = () => {
-      document.body.classList.remove('printing-detail');
-      globalThis.removeEventListener('afterprint', done);
-    };
-    globalThis.addEventListener('afterprint', done);
-    globalThis.print();
-  }
+  // The page under the report is hidden by the print rules while printing-detail is on.
+  const printDetail = () => printReport('detail');
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>

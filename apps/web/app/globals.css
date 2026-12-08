@@ -18955,3 +18955,140 @@ a.home-plant:hover, a.home-plant:focus-visible { outline-color: var(--brand-acce
     flex: 1;
   }
 }
+
+/* ---------- Printing with charts (components/printReport.ts) ----------
+   718 px is the printable width of an A4 sheet with 10 mm margins: the content is laid out at
+   that width before the dialog opens, so the charts redraw at paper size instead of being cut. */
+@page {
+  size: A4;
+  margin: 10mm;
+}
+body.print-prep.printing-page .platform-main {
+  width: 718px !important;
+  max-width: 718px !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+body.print-prep.printing-detail .modal-card.production-detail-modal {
+  width: 718px !important;
+  max-width: 718px !important;
+  padding-left: 0;
+  padding-right: 0;
+}
+body.print-prep::after {
+  content: 'Preparando a impressão…';
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--page-bg, #f4f7f8);
+  color: #18333c;
+  font-size: 15px;
+  font-weight: 600;
+}
+.production-print {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+@media print {
+  body.print-prep::after {
+    display: none;
+  }
+  body.print-prep .platform-main {
+    margin: 0 !important;
+  }
+  .production-actions,
+  .chart-zoom,
+  .dashboard-tabs,
+  .production-filters {
+    display: none !important;
+  }
+  /* A block never splits between two sheets: it moves whole to the next one. */
+  .detail-section,
+  .detail-chart,
+  .detail-summary,
+  .production-detail-summary,
+  .production-totals,
+  .goal-calendar,
+  .recharts-wrapper,
+  .shift-kpis,
+  .shift-curve-frame,
+  .shift-chart,
+  .shift-health,
+  .shift-gauge,
+  .shift-states,
+  .shift-timeline,
+  .shift-timeline-legend,
+  .shift-availability,
+  .dashboard-widget,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  h1,
+  h2,
+  .shift-section-title,
+  .eyebrow {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .table-scroll,
+  .scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}
+.print-only {
+  display: none;
+}
+@media print {
+  .print-only {
+    display: block;
+  }
+  .production-print-scope {
+    margin: -6px 0 14px;
+    color: #4d6770;
+    font-size: 13px;
+  }
+}
+/* On paper the sheet is narrower than 760 px, so the phone layouts of the summary apply. The
+   preparation lays the charts out the same way, or they would be drawn for two columns and
+   printed in one. */
+body.print-prep .mp-grid,
+body.print-prep .mp-grid.wide {
+  grid-template-columns: 1fr;
+}
+body.print-prep .mp-chart.tall {
+  height: 240px;
+}
+@media print {
+  /* No max-width on the charts here: Recharts wraps them in a 0-wide box on purpose, and a
+     percentage of it erased every chart from the sheet. The preparation sizes them instead. */
+  .mp-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+@media print {
+  /* The history table carries every chosen column: smaller type so all of them fit the sheet. */
+  .production-table {
+    width: 100% !important;
+    font-size: 8.5px;
+  }
+  .production-table th,
+  .production-table td {
+    padding: 4px 4px !important;
+    white-space: nowrap;
+  }
+  .production-table th {
+    font-size: 7.5px;
+  }
+  .production-table input[type='checkbox'],
+  .production-source-legend {
+    display: none !important;
+  }
+}
