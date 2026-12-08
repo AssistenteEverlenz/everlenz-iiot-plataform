@@ -233,13 +233,21 @@ export function buildBalance(input: BalanceInput) {
     open: boolean;
     future: boolean;
     off: boolean;
+    planned: number;
   }>;
+  // The days still ahead have no report yet: their goal is foreseen from the latest day of the same
+  // weekday (this month first, then the previous one), so the goal line runs to the end of the month.
+  const goalByWeekday = new Map<number, number>();
+  for (const source of [was.days, now.days])
+    for (const date of [...source.keys()].sort())
+      if (date <= through) goalByWeekday.set(weekdayOf(date), source.get(date)?.target ?? 0);
   for (let date = first; date <= last; date = addDays(date, 1)) {
     const day = now.days.get(date);
     const produced = day ? valueOf(day) : 0;
     const dayTarget = day?.target ?? 0;
     const future = date > through;
     days.push({
+      planned: future ? (goalByWeekday.get(weekdayOf(date)) ?? 0) : dayTarget,
       date,
       d: dayOf(date),
       weekday: weekdayOf(date),
@@ -366,6 +374,7 @@ export function buildBalance(input: BalanceInput) {
     big,
     total,
     target,
+    monthGoal: days.reduce((sum, day) => sum + day.planned, 0),
     achieved: now.achieved,
     reached,
     missing,
@@ -476,6 +485,9 @@ function heroBlock(m: Balance) {
   if (m.growth != null && m.previous != null)
     p.push(rich(PX, 370, [[m.growth >= 0 ? '▲ ' : '▼ ', { color: '#6FB4FF', weight: 600 }], `${nf(Math.abs(m.growth) * 100, 1)}% ${m.growth >= 0 ? 'sobre' : 'abaixo de'} ${m.previousName} (${m.big(m.previous)})`], { size: 11, color: '#C7D0D9' }));
 
+  // A month still running says what the whole month asks for and what is left of it.
+  if (m.partial && m.monthGoal > 0)
+    p.push(rich(PX, 370, [['Meta do mês ', { color: '#C7D0D9' }], [m.big(m.monthGoal), { weight: 700, color: '#FFFFFF' }], m.monthGoal > m.achieved ? ` · faltam ${m.big(m.monthGoal - m.achieved)}` : ' · batida'], { size: 11, color: '#C7D0D9' }));
   const extra = m.target > 0 ? m.total - m.achieved : 0;
   if (extra > Math.max(0.5, m.total * 0.005))
     p.push(rich(PX, 390, [['+ ', { color: '#6FB4FF', weight: 600 }], `${m.big(extra)} em dias sem meta`], { size: 11, color: '#C7D0D9' }));
@@ -490,46 +502,63 @@ function heroBlock(m: Balance) {
   let ct = 0;
   const prod: Array<[number, number]> = [];
   const goal: Array<[number, number]> = [];
-  const series: Array<[number, number, number]> = [[0.5, 0, 0]];
+  const ahead: Array<[number, number]> = [];
+  const made: Array<[number, number]> = [[0.5, 0]];
+  const planned: Array<[number, number]> = [[0.5, 0]];
+  let todayAt = 0;
   for (const day of m.days) {
-    if (day.future) break;
+    ct += day.planned;
+    planned.push([day.d + 0.5, ct]);
+    if (day.future) continue;
     cp += day.produced;
-    ct += day.target;
-    series.push([day.d + 0.5, cp, ct]);
+    made.push([day.d + 0.5, cp]);
+    todayAt = planned.length - 1;
   }
   // Room above the higher line for the flag and its label, clear of the legend.
   const top = Math.max(cp, ct, 1) * 1.22;
   const Y = (v: number) => y1 - (v / top) * (y1 - y0);
-  for (const [d, a, b] of series) {
-    prod.push([X(d), Y(a)]);
-    goal.push([X(d), Y(b)]);
-  }
+  for (const [d, a] of made) prod.push([X(d), Y(a)]);
+  // The goal is drawn for the whole month: up to today as reported, after today as foreseen.
+  planned.forEach(([d, b], i) => {
+    if (i <= todayAt) goal.push([X(d), Y(b)]);
+    if (i >= todayAt) ahead.push([X(d), Y(b)]);
+  });
   const pts = (list: Array<[number, number]>) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   p.push(line(x0, y1, x1, y1, '#2A3340', 1));
   if (ct > 0) p.push(`<polyline points="${pts(goal)}" fill="none" stroke="#7D8792" stroke-width="1.4" stroke-dasharray="4 4"/>`);
+  if (ct > 0 && ahead.length > 1) p.push(`<polyline points="${pts(ahead)}" fill="none" stroke="#4E5864" stroke-width="1.2" stroke-dasharray="2 4"/>`);
   const box = `x="${x0 - 20}" y="${y0 - 30}" width="${x1 - x0 + 40}" height="${y1 - y0 + 60}"`;
   p.push(`<defs><filter id="pathHalo" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="3.5"/></filter><filter id="pathSoft" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="0.5"/></filter></defs>`);
   const neon = (color: string, w: number) => `<polyline points="${pts(prod)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
   p.push(`<g filter="url(#pathHalo)" opacity=".85">${neon('#1F7BFF', 7)}</g>`, neon('#3D9BFF', 4.2), neon('#A8D2FF', 2.8), `<g filter="url(#pathSoft)">${neon('#EEF6FF', 1.6)}</g>`);
   const [px, py] = prod.at(-1)!;
   if (ct > 0) {
-    const [gx, gy] = goal.at(-1)!;
+    const [gx, gy] = (ahead.length > 1 ? ahead : goal).at(-1)!;
     p.push(line(gx, gy, gx, gy - 26, '#C7D0D9', 1.4), `<path d="M${gx} ${gy - 26} l14 5 l-14 5 z" fill="#6FA8E6"/>`);
-    p.push(t(gx - 6, gy - 30, `Meta ${m.big(m.target)}`, { size: 10, weight: 600, color: '#FFFFFF', anchor: 'end' }));
+    p.push(t(gx - 6, gy - 30, `${m.partial ? 'Meta do mês' : 'Meta'} ${m.big(ct)}`, { size: 10, weight: 600, color: '#FFFFFF', anchor: 'end' }));
   }
   p.push(`<circle cx="${px}" cy="${py}" r="5" fill="#EEF6FF" stroke="#3D9BFF" stroke-width="2.5"/>`);
-  p.push(t(px + 12, py + 6, m.big(m.total), { size: 11, weight: 700, color: '#EEF6FF' }));
-  if (m.missing > 0) p.push(t(px + 12, py + 20, `faltaram ${m.big(m.missing)}`, { size: 8.5, weight: 500, color: '#6FA8E6' }));
+  // Near the axis the two labels go above the dot, clear of the day labels under the axis.
+  const lift = py > y1 - 26 ? -26 : 0;
+  p.push(t(px + 12, py + 6 + lift, m.big(m.total), { size: 11, weight: 700, color: '#EEF6FF' }));
+  if (m.missing > 0) p.push(t(px + 12, py + 20 + lift, m.partial ? `${m.big(m.missing)} abaixo até hoje` : `faltaram ${m.big(m.missing)}`, { size: 8.5, weight: 500, color: '#6FA8E6' }));
   // Two weak days close together would print their labels on top of each other: the later one
   // goes under its point instead.
+  // The label sits beside its point on the empty side of a climbing line (left), on a dark patch so
+  // the neon never runs through it; a second label close by goes below-right.
   let lastLabel = -Infinity;
   for (const day of [...m.weak].sort((a, b) => a.d - b.d)) {
     const [wx, wy] = prod[day.d] ?? [];
     if (wx == null || wy == null) continue;
-    const below = wx - lastLabel < 34;
+    const below = wx - lastLabel < 40;
     lastLabel = wx;
+    const label = `dia ${day.d}`;
+    const lw = label.length * 4.6 + 8;
+    const lx = below ? wx + 7 : wx - 7 - lw;
+    const ly = below ? wy + 6 : wy - 6;
     p.push(`<circle cx="${wx}" cy="${wy}" r="3.5" fill="#0B0D10" stroke="#6FB4FF" stroke-width="1.6"/>`);
-    p.push(t(wx, below ? wy + 16 : wy - 10, `dia ${day.d}`, { size: 8, weight: 600, color: '#6FB4FF', anchor: 'middle' }));
+    p.push(r(lx, ly, lw, 13, '#0B0D10', { rx: 3 }));
+    p.push(t(lx + lw / 2, ly + 9.5, label, { size: 8, weight: 600, color: '#6FB4FF', anchor: 'middle' }));
   }
   const mon = m.monthName.slice(0, 3);
   [[1, `1 ${mon}`], [15, '15'], [n, `${n} ${mon}`]].forEach(([d, label]) =>
@@ -538,6 +567,7 @@ function heroBlock(m: Balance) {
   const ly = y1 + 34;
   p.push(line(x0, ly - 3, x0 + 16, ly - 3, '#3D9BFF', 3), t(x0 + 22, ly, 'produzido', { size: 8.5, color: '#C7D0D9' }));
   if (ct > 0) p.push(line(x0 + 84, ly - 3, x0 + 100, ly - 3, '#7D8792', 1.4, '4 3'), t(x0 + 106, ly, 'meta acumulada', { size: 8.5, color: '#C7D0D9' }));
+  if (ct > 0 && ahead.length > 1) p.push(line(x0 + 186, ly - 3, x0 + 202, ly - 3, '#4E5864', 1.2, '2 3'), t(x0 + 208, ly, 'meta prevista', { size: 8.5, color: '#C7D0D9' }));
   return p.join('');
 }
 function bFigures(m: Balance) {
@@ -571,7 +601,7 @@ function bFigures(m: Balance) {
     p.push(insight(84, ['Sem as paradas, o mês chegaria a ', B(`${m.big(m.withoutStops)} ${m.unit.name}`), `: ${pct(m.withoutStops / m.target)} da meta.${m.lost > m.missing && m.missing > 0 ? ' As paradas custaram mais do que faltou.' : ''}`]));
   else if (m.lost >= 1)
     p.push(insight(84, ['As paradas custaram cerca de ', B(`${m.big(m.lost)} ${m.unit.name}`), ' no mês.']));
-  else return block(60);
+  else return block(60, ...p);
   return block(126, ...p);
 }
 function bActions(m: Balance) {
