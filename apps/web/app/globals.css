@@ -19149,6 +19149,21 @@ body.print-prep .mp-chart.tall {
   gap: 7px;
   min-height: 40px;
 }
+/* The one action of the page, in the brand blue the sheets use. */
+.balance-toolbar .balance-print,
+.balance-toolbar .balance-print:hover {
+  border-color: #1b5585;
+  background: #1b5585;
+  color: #fff;
+  box-shadow: none;
+}
+@media (max-width: 700px) {
+  .balance-toolbar .balance-print {
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+  }
+}
 .balance-status {
   max-width: 794px;
   margin: 40px auto;

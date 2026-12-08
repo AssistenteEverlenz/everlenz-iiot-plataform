@@ -117,7 +117,20 @@ function Balance() {
     document.title = device ? `Balanço ${monthLabel(month)} · ${device.name}` : 'Balanço do mês';
   }, [device, month]);
 
+  // Phones only print from a tap: a print call that waited for anything (a timer, the font load)
+  // is no longer the tap's and is dropped without a word. So on a phone the page never prints by
+  // itself, and the button prints at once when the brand font is already in (it is, once the
+  // sheets show).
+  const phone = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   async function print() {
+    const fontsIn =
+      document.fonts.check('400 12px Montserrat') &&
+      document.fonts.check('600 12px Montserrat') &&
+      document.fonts.check('700 12px Montserrat');
+    if (fontsIn) {
+      window.print();
+      return;
+    }
     try {
       await Promise.all([
         document.fonts.load('400 12px Montserrat'),
@@ -131,11 +144,11 @@ function Balance() {
     window.print();
   }
   useEffect(() => {
-    if (!wantsPrint || !pages || printed.current) return;
+    if (!wantsPrint || phone || !pages || printed.current) return;
     printed.current = true;
     const timer = setTimeout(() => void print(), 400);
     return () => clearTimeout(timer);
-  }, [wantsPrint, pages]);
+  }, [wantsPrint, phone, pages]);
 
   const months = Array.from({ length: 13 }, (_, i) => shiftMonth(today.slice(0, 7), -i));
 
@@ -159,7 +172,7 @@ function Balance() {
             ))}
           </select>
         </label>
-        <button type="button" className="primary" disabled={!pages} onClick={() => void print()}>
+        <button type="button" className="primary-button balance-print" disabled={!pages} onClick={() => void print()}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6 9V3h12v6" />
             <rect x="3" y="9" width="18" height="8" rx="2" />
