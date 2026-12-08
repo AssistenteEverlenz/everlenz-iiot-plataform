@@ -411,9 +411,20 @@ function download(name: string, content: string) {
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
+  // Firefox and phone browsers ignore a click on a link outside the page, and revoking the
+  // address in the same tick cancels the download before it starts.
+  link.style.display = 'none';
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, 1000);
 }
+
+/** One CSV cell: ";" separates columns, so it never goes inside one. */
+const cell = (value: string | number | null | undefined) =>
+  String(value ?? '').replace(/[;\r\n]+/g, ' ');
 
 function ProductionPage() {
   const { user } = usePlatform();
@@ -430,7 +441,8 @@ function ProductionPage() {
   const [shiftFilter, setShiftFilter] = useState('');
   const [includeOffShift, setIncludeOffShift] = useState(true);
   // The row whose details are open (board of that shift or day, products).
-  const [detail, setDetail] = useState<Row | null>(null);
+  // The view goes with it: a day opened from the summary calendar is a day, whatever the list shows.
+  const [detail, setDetail] = useState<{ row: Row; view: 'shift' | 'day' } | null>(null);
   const [columns, setColumns] = useState<string[]>(() =>
     COLUMNS.filter((column) => column.initial).map((column) => column.id),
   );
@@ -652,7 +664,7 @@ function ProductionPage() {
           <p>O que, quanto e quando cada turno produziu, com meta e aproveitamento da máquina.</p>
         </div>
         {device && (
-          <div className="toolbar-actions">
+          <div className="toolbar-actions production-actions">
             {/* The plant's calendar affects every machine: master only. */}
             {user.role === 'master' && (
               <button onClick={() => setEditingShifts(true)}>Turnos da fábrica</button>
@@ -667,7 +679,7 @@ function ProductionPage() {
       <CeramicTabs tab={tab} onPick={setTab} />
 
       <section className="card production-filters">
-        <label className="field">
+        <label className="field pf-device">
           Equipamento
           <select value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
             {devices.data?.map((item) => (
@@ -694,7 +706,7 @@ function ProductionPage() {
         </div>
         {period === 'custom' && (
           <>
-            <label className="field">
+            <label className="field pf-half">
               De
               <input
                 type="date"
@@ -703,7 +715,7 @@ function ProductionPage() {
                 onChange={(event) => setFrom(event.target.value)}
               />
             </label>
-            <label className="field">
+            <label className="field pf-half">
               Até
               <input
                 type="date"
@@ -715,7 +727,7 @@ function ProductionPage() {
             </label>
           </>
         )}
-        <label className="field">
+        <label className="field pf-half">
           Turno
           <select value={shiftFilter} onChange={(event) => setShiftFilter(event.target.value)}>
             <option value="">Todos</option>
@@ -725,7 +737,7 @@ function ProductionPage() {
           </select>
         </label>
         {tab === 'days' ? (
-          <div className="production-view" role="group" aria-label="Agrupar por">
+          <div className="production-view pf-half pf-group" role="group" aria-label="Agrupar por">
             <button className={view === 'shift' ? 'active' : ''} onClick={() => setView('shift')}>
               Por turno
             </button>
@@ -734,7 +746,7 @@ function ProductionPage() {
             </button>
           </div>
         ) : (
-          <label className="field">
+          <label className="field pf-half">
             Comparar com
             <select
               value={against}
@@ -783,7 +795,7 @@ function ProductionPage() {
           against={against}
           onDay={(date) => {
             const day = groupByDay(shiftRows).find((row) => row.date === date);
-            if (day) setDetail(day);
+            if (day) setDetail({ row: day, view: 'day' });
           }}
           daysTab={
             <>
@@ -986,7 +998,7 @@ function ProductionPage() {
                         <tr
                           key={row.key}
                           className={`${row.open ? 'open' : ''} ${row.offShift ? 'off-shift' : ''}`}
-                          onClick={() => setDetail(row)}
+                          onClick={() => setDetail({ row, view })}
                           title="Ver tudo sobre este período: quadro, estados e produtos"
                         >
                           {view === 'shift' && (
@@ -1098,7 +1110,13 @@ function ProductionPage() {
         />
       )}
       {detail && deviceId && (
-        <DetailModal deviceId={deviceId} row={detail} view={view} onClose={() => setDetail(null)} />
+        <DetailModal
+          deviceId={deviceId}
+          deviceCode={device?.device_code ?? 'equipamento'}
+          row={detail.row}
+          view={detail.view}
+          onClose={() => setDetail(null)}
+        />
       )}
       {editingConfig && device && (
         <ProductionConfigModal
@@ -1409,11 +1427,13 @@ function ShiftsModal({
 /** Everything about one row of the history: the board of that shift or day, and its products. */
 function DetailModal({
   deviceId,
+  deviceCode,
   row,
   view,
   onClose,
 }: {
   deviceId: string;
+  deviceCode: string;
   row: Row;
   view: 'shift' | 'day';
   onClose: () => void;
@@ -1460,9 +1480,14 @@ function DetailModal({
     shown.open ? 30000 : 600000,
   );
   // Hour by hour and pallet by pallet of this very shift, the same charts the board opens.
+  // A day has no start of its own: it runs from its first shift to its last. Without a window
+  // the server charts the current day, and a past day opened without a photo came out empty.
+  const timed = shown.start && shown.end ? [shown] : shown.parts.filter((item) => item.start && item.end);
+  const spanStart = timed.map((item) => item.start as string).sort()[0];
+  const spanEnd = timed.map((item) => item.end as string).sort().at(-1);
   const window =
-    shown.start && shown.end
-      ? `&from=${encodeURIComponent(shown.start)}&to=${encodeURIComponent(shown.end)}`
+    spanStart && spanEnd
+      ? `&from=${encodeURIComponent(new Date(spanStart).toISOString())}&to=${encodeURIComponent(new Date(spanEnd).toISOString())}`
       : '';
   const liveKeys = formulaKeys(config.data?.calculated ?? []);
   const liveCharts = usePoll<DetailData>(
@@ -1479,6 +1504,78 @@ function DetailModal({
   const reached = attainment(row);
   const machine = utilization(row);
   const products = [...shown.products].sort((a, b) => b.pieces - a.pieces || b.pallets - a.pallets);
+
+  // What the report shows, in a spreadsheet: totals, products, shifts of the day, period by
+  // period and pallet by pallet. Blocks one under the other, each with its own header.
+  function exportDetail() {
+    const minutes = (seconds: number) => formatNumber(seconds / 60);
+    const blocks: string[][] = [];
+    blocks.push([
+      `${shownView === 'day' ? 'Dia' : 'Turno'};${cell(brDate(shown.date))}${shownView === 'day' ? '' : `;${cell(shown.shift)};${clockOf(shown.start)};${clockOf(shown.end)}`}`,
+      'Indicador;Valor',
+      `Milheiros;${formatNumber(shown.milheiros, 2)}`,
+      `Peças;${formatNumber(shown.pieces)}`,
+      `Paletes;${formatNumber(shown.pallets)}`,
+      `Toneladas;${formatNumber(shown.tons, 1)}`,
+      `Meta;${shown.target && shown.targetMetric ? `${formatNumber(shown.target, metricInfo[shown.targetMetric].decimals)} ${metricInfo[shown.targetMetric].unit}` : ''}`,
+      `% da meta;${reached == null ? '' : formatNumber(reached * 100)}`,
+      `Aproveitamento (%);${machine == null ? '' : formatNumber(machine * 100)}`,
+      `Produzindo (min);${minutes(shown.producing)}`,
+      `Parada (min);${minutes(shown.idle)}`,
+      `Manual (min);${minutes(shown.manual)}`,
+      `Sem comunicação (min);${minutes(shown.offline)}`,
+      `Tempo planejado (min);${minutes(shown.planned)}`,
+    ]);
+    blocks.push([
+      'Produto;Milheiros;Peças;Paletes;Toneladas',
+      ...products.map(
+        (product) =>
+          `${cell(product.product_code)};${formatNumber(product.pieces / 1000, 2)};${formatNumber(product.pieces)};${formatNumber(product.pallets)};${formatNumber(Number(product.tons), 1)}`,
+      ),
+    ]);
+    if (shownView === 'day' && shifts.length > 1)
+      blocks.push([
+        'Turno;Início;Fim;Milheiros;Peças;Paletes;Toneladas;% da meta;Aproveitamento (%)',
+        ...shifts.map((item) => {
+          const goal = attainment(item);
+          const use = utilization(item);
+          return `${cell(item.shift)};${clockOf(item.start)};${clockOf(item.end)};${formatNumber(item.milheiros, 2)};${formatNumber(item.pieces)};${formatNumber(item.pallets)};${formatNumber(item.tons, 1)};${goal == null ? '' : formatNumber(goal * 100)};${use == null ? '' : formatNumber(use * 100)}`;
+        }),
+      ]);
+    if (charts.data?.hours.length)
+      blocks.push([
+        'Período;Peças;Paletes;Toneladas;Produzindo (min);Parada (min);Manual (min)',
+        ...charts.data.hours.map(
+          (hour) =>
+            `${clockOf(hour.hour)};${formatNumber(hour.pieces)};${formatNumber(hour.pallets)};${formatNumber(hour.tons, 1)};${minutes(hour.producing)};${minutes(hour.idle)};${minutes(hour.manual)}`,
+        ),
+      ]);
+    if (charts.data?.pallets.length)
+      blocks.push([
+        'Palete às;Paletes;Produto;Tempo desde o anterior (s)',
+        ...charts.data.pallets.map(
+          (pallet) =>
+            `${clockOf(pallet.at)};${formatNumber(pallet.pallets)};${cell(pallet.product ?? '')};${pallet.seconds == null ? '' : formatNumber(pallet.seconds)}`,
+        ),
+      ]);
+    const part = shownView === 'day' ? 'dia' : `turno-${shown.shift.replace(/[^\w-]+/g, '-')}`;
+    download(
+      `producao-${deviceCode}-${shown.date}-${part}.csv`,
+      blocks.map((lines) => lines.join('\r\n')).join('\r\n\r\n'),
+    );
+  }
+
+  function printDetail() {
+    // The page under the report is hidden by the print rules while this class is on.
+    document.body.classList.add('printing-detail');
+    const done = () => {
+      document.body.classList.remove('printing-detail');
+      globalThis.removeEventListener('afterprint', done);
+    };
+    globalThis.addEventListener('afterprint', done);
+    globalThis.print();
+  }
+
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
@@ -1498,7 +1595,15 @@ function DetailModal({
                 : ''}
             </h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <div className="detail-export">
+            <button type="button" disabled={!detail.data} onClick={exportDetail}>
+              Exportar CSV
+            </button>
+            <button type="button" disabled={!detail.data} onClick={printDetail}>
+              Imprimir / PDF
+            </button>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fechar">
             ×
           </button>
         </div>
