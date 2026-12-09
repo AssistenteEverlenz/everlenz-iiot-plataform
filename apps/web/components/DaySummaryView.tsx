@@ -97,6 +97,35 @@ export function DaySummaryView({ summary, onPickShift }: { summary: DaySummary; 
           {summary.shifts.said && <Said parts={summary.shifts.said} />}
         </div>
       )}
+      {summary.stops && (
+        <details className="ds-stops">
+          <summary>
+            <span>As paradas, uma a uma</span>
+            <small>
+              {summary.stops.count} {summary.stops.count === 1 ? 'parada' : 'paradas'} · {summary.stops.total}
+            </small>
+          </summary>
+          <ul>
+            {summary.stops.rows.map((row, index) => (
+              <li key={row.hours + index}>
+                <b>{row.hours}</b>
+                <span className="ds-stop-kind">
+                  <i style={{ background: row.color }} aria-hidden="true" />
+                  {row.name}
+                </span>
+                <span className="ds-stop-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.max(row.share * 100, 1)}%`, background: row.color }} />
+                </span>
+                <b className="ds-stop-time">{row.duration}</b>
+              </li>
+            ))}
+          </ul>
+          {summary.stops.more.map((said) => (
+            <p key={said}>{said}</p>
+          ))}
+          {summary.stops.note && <p className="ds-stop-note">{summary.stops.note}</p>}
+        </details>
+      )}
     </section>
   );
 }

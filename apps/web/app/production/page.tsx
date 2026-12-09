@@ -29,7 +29,7 @@ import {
 } from '../../components/CeramicProduction';
 import { mutate, usePoll, type Device } from '../../components/data';
 import { BalanceOverlay } from '../../components/BalanceReport';
-import { dailyPages, daySummary } from '../../components/DailyReport';
+import { dailyPages, daySummary, type StopEvent } from '../../components/DailyReport';
 import { DaySummaryView } from '../../components/DaySummaryView';
 import { fileSlug, ReportOverlay } from '../../components/ReportSheets';
 import { printReport } from '../../components/printReport';
@@ -1583,6 +1583,11 @@ function DetailModal({
       : null,
     shown.open ? 60000 : 600000,
   );
+  // The stops one by one, as the recorder wrote them (the report lists them with their times).
+  const stopEvents = usePoll<{ all: StopEvent[] }>(
+    `/devices/${deviceId}/stops?from=${shown.date}&to=${shown.date}`,
+    shown.open ? 60000 : 600000,
+  );
   const stored = photo.data?.photo ?? null;
   const detail = stored
     ? { data: stored.detail, error: null }
@@ -1689,8 +1694,9 @@ function DetailModal({
       hours: charts.data?.hours ?? [],
       pallets: charts.data?.pallets ?? [],
       board: detail.data,
+      stopEvents: stopEvents.data?.all ?? null,
     };
-  }, [detail.data, charts.data, shown, shownView, shifts, deviceName, siteName]);
+  }, [detail.data, charts.data, shown, shownView, shifts, deviceName, siteName, stopEvents.data]);
   // The screen opens with the report's own words; the sheets are drawn only when asked for.
   const summary = useMemo(() => (reportInput ? daySummary(reportInput) : null), [reportInput]);
   const reportPages = useMemo(

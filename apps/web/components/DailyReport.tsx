@@ -49,6 +49,17 @@ export interface DailyInput {
   hours: DetailData['hours'];
   pallets: DetailData['pallets'];
   board: ShiftBoardResponse | null;
+  /** The stops the recorder wrote for the day (/devices/:id/stops); null while not loaded. */
+  stopEvents?: StopEvent[] | null;
+}
+/** One stop as the recorder wrote it: seconds are the in-shift part, micro is under 3 min. */
+export interface StopEvent {
+  startedAt: string;
+  endedAt: string | null;
+  seconds: number | null;
+  state: string;
+  planned: boolean;
+  micro?: boolean;
 }
 
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -107,18 +118,48 @@ function model(input: DailyInput) {
   const lastPallet = input.pallets.at(-1)?.at ?? input.board?.board?.palletTiming?.lastAt ?? null;
   const timeline = input.board?.board?.timeline ?? [];
   const timelineEnd = input.board?.board?.curve?.at(-1)?.t ?? input.end ?? timeline.at(-1)?.t ?? null;
-  const stops: Array<{ from: string; seconds: number }> = [];
-  timeline.forEach((slot, i) => {
-    if (slot.state !== 'idle' && slot.state !== 'manual') return;
-    const until = timeline[i + 1]?.t ?? timelineEnd;
-    if (!until) return;
-    const seconds = (new Date(until).getTime() - new Date(slot.t).getTime()) / 1000;
-    if (seconds <= 0) return;
-    const previous = stops.at(-1);
-    const prevSlot = timeline[i - 1];
-    if (previous && prevSlot && (prevSlot.state === 'idle' || prevSlot.state === 'manual')) previous.seconds += seconds;
-    else stops.push({ from: slot.t, seconds });
-  });
+  /*
+   * The stops, one by one. The recorder's own (the same the stops board counts: rows a moment
+   * apart are one stop, under three minutes a micro-stop counted apart) when they are loaded;
+   * else read off the board's timeline, which knows when the line stood but not how many times.
+   */
+  type Stop = { from: string; to: string | null; seconds: number; state: string };
+  const windowFrom = input.kind === 'shift' && input.start ? new Date(input.start).getTime() : -Infinity;
+  const windowTo = input.kind === 'shift' && input.end ? new Date(input.end).getTime() : Infinity;
+  const recorded = input.stopEvents
+    ? input.stopEvents.filter(
+        (stop) =>
+          !stop.planned &&
+          (stop.state === 'idle' || stop.state === 'manual') &&
+          (stop.seconds ?? 0) > 0 &&
+          new Date(stop.startedAt).getTime() < windowTo &&
+          (stop.endedAt ? new Date(stop.endedAt).getTime() : Infinity) > windowFrom,
+      )
+    : null;
+  let stops: Stop[] = [];
+  let micro: { count: number; seconds: number } | null = null;
+  if (recorded) {
+    stops = recorded
+      .filter((stop) => !stop.micro)
+      .map((stop) => ({ from: stop.startedAt, to: stop.endedAt, seconds: stop.seconds ?? 0, state: stop.state }))
+      .sort((a, b) => a.from.localeCompare(b.from));
+    const small = recorded.filter((stop) => stop.micro);
+    micro = { count: small.length, seconds: small.reduce((sum, stop) => sum + (stop.seconds ?? 0), 0) };
+  } else
+    timeline.forEach((slot, i) => {
+      if (slot.state !== 'idle' && slot.state !== 'manual') return;
+      const until = timeline[i + 1]?.t ?? timelineEnd;
+      if (!until) return;
+      const seconds = (new Date(until).getTime() - new Date(slot.t).getTime()) / 1000;
+      if (seconds <= 0) return;
+      const previous = stops.at(-1);
+      const prevSlot = timeline[i - 1];
+      if (previous && prevSlot && (prevSlot.state === 'idle' || prevSlot.state === 'manual')) {
+        previous.seconds += seconds;
+        previous.to = until;
+        if (slot.state === 'manual') previous.state = 'manual';
+      } else stops.push({ from: slot.t, to: until, seconds, state: slot.state });
+    });
   const longestStop = [...stops].sort((a, b) => b.seconds - a.seconds)[0] ?? null;
   return {
     ...input,
@@ -140,6 +181,8 @@ function model(input: DailyInput) {
     palletAverage,
     lastPallet,
     stops,
+    stopsRecorded: recorded != null,
+    micro,
     longestStop,
     counts: { pieces: input.totals.pieces > 0, pallets: input.totals.pallets > 0 },
   };
@@ -642,8 +685,74 @@ function bTime(m: Day, n: string) {
     }
     y += 12;
   }
-  // What the stops cost is said once, on the first sheet.
+  // Each stop: when, what kind, how long. What the stops cost is said once, on the first sheet.
+  const list = stopRows(m);
+  if (list.rows.length) {
+    y += 22;
+    p.push(t(PX, y, 'AS PARADAS, UMA A UMA', { size: 8, weight: 600, color: C.muted, spacing: 1.6 }));
+    p.push(t(PX + CW, y, `${list.count} ${list.count === 1 ? 'parada' : 'paradas'} · ${list.total}`, { size: 8.5, color: C.muted, anchor: 'end' }));
+    y += 8;
+    p.push(line(PX, y, PX + CW, y));
+    const barX = PX + 200;
+    const barW = CW - 200 - 74;
+    list.rows.forEach((row) => {
+      y += 21;
+      p.push(t(PX, y, row.hours, { size: 10.5, weight: 600, color: C.text }));
+      p.push(r(PX + 104, y - 8, 8, 8, row.color, { rx: 2 }), t(PX + 117, y, row.name, { size: 10, color: C.muted }));
+      p.push(r(barX, y - 9, Math.max(row.share * barW, 2), 10, row.color, { rx: 2 }));
+      p.push(t(PX + CW, y, row.duration, { size: 10.5, weight: 600, color: C.text, anchor: 'end' }));
+      p.push(line(PX, y + 7, PX + CW, y + 7, C.wash));
+    });
+    for (const said of list.more) {
+      y += 20;
+      p.push(t(PX, y, said, { size: 9.5, color: C.muted }));
+    }
+    if (list.note) {
+      y += 18;
+      p.push(t(PX, y, list.note, { size: 8.5, color: C.soft }));
+    }
+    y += 8;
+  }
   return block(y, ...p);
+}
+
+/** The stops as a list: the twelve longest in the order they happened, the rest summed. */
+const SHOWN_STOPS = 12;
+const STOP_NAME: Record<string, string> = { idle: 'parada', manual: 'em manual' };
+function stopRows(m: Day) {
+  const listed =
+    m.stops.length > SHOWN_STOPS
+      ? [...m.stops].sort((a, b) => b.seconds - a.seconds).slice(0, SHOWN_STOPS).sort((a, b) => a.from.localeCompare(b.from))
+      : m.stops;
+  const hidden = m.stops.filter((stop) => !listed.includes(stop));
+  const longest = Math.max(...listed.map((stop) => stop.seconds), 1);
+  const sum = (items: Array<{ seconds: number }>) => items.reduce((total, item) => total + item.seconds, 0);
+  const more: string[] = [];
+  if (hidden.length)
+    more.push(`Mais ${hidden.length} ${hidden.length === 1 ? 'parada menor' : 'paradas menores'}, somando ${span(sum(hidden))}.`);
+  if (m.micro?.count)
+    more.push(
+      `${m.micro.count} ${m.micro.count === 1 ? 'parada curta' : 'paradas curtas'} (menos de 3 min), somando ${span(m.micro.seconds)}, contadas à parte.`,
+    );
+  // A stop across a scheduled pause (lunch) counts only its time outside the pause: its clock
+  // range is longer than its duration, and the reader is told why.
+  const crossesPause = (stop: (typeof listed)[number]) =>
+    stop.to != null && (new Date(stop.to).getTime() - new Date(stop.from).getTime()) / 1000 - stop.seconds > 120;
+  if (listed.some(crossesPause)) more.push('* Atravessou a pausa programada: conta só o tempo fora dela.');
+  return {
+    count: m.stops.length,
+    total: span(sum(m.stops)),
+    rows: listed.map((stop) => ({
+      hours: `${clockOf(stop.from)} – ${stop.to ? clockOf(stop.to) : 'agora'}`,
+      state: stop.state,
+      name: STOP_NAME[stop.state] ?? 'parada',
+      color: (stateInfo[stop.state] ?? stateInfo.idle).color,
+      duration: `${crossesPause(stop) ? '* ' : ''}${span(stop.seconds)}`,
+      share: stop.seconds / longest,
+    })),
+    more,
+    note: m.stopsRecorded ? 'O motivo de cada parada entra aqui quando a IHM passar a enviar a justificativa.' : null,
+  };
 }
 
 function bProducts(m: Day, n: string) {
@@ -749,6 +858,10 @@ export function daySummary(input: DailyInput) {
             })),
           }
         : null,
+    stops: (() => {
+      const list = stopRows(m);
+      return list.rows.length ? list : null;
+    })(),
   };
 }
 export type DaySummary = ReturnType<typeof daySummary>;
