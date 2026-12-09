@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { avisar } from './Dialogs';
 import { sheetsToPdf, shareOrDownload } from './sheetsToPdf';
@@ -151,13 +151,19 @@ export function ReportOverlay({
   fileName,
   title,
   onClose,
+  extra,
+  status,
 }: {
-  pages: string[];
+  /** Null while the data is still coming: the status line shows instead. */
+  pages: string[] | null;
   heading: string;
   subheading: string;
   fileName: string;
   title: string;
   onClose: () => void;
+  /** More controls for the toolbar, before the print button (the balance's month). */
+  extra?: ReactNode;
+  status?: string;
 }) {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -182,9 +188,10 @@ export function ReportOverlay({
           <strong>{heading}</strong>
           <span>{subheading}</span>
         </div>
+        {extra}
         <SheetsButton pages={pages} fileName={fileName} title={title} autoPrint />
       </header>
-      <Sheets pages={pages} />
+      {pages ? <Sheets pages={pages} /> : <p className="balance-status">{status ?? 'Carregando…'}</p>}
     </div>,
     document.body,
   );

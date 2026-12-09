@@ -28,7 +28,9 @@ import {
   type CeramicTab,
 } from '../../components/CeramicProduction';
 import { mutate, usePoll, type Device } from '../../components/data';
-import { dailyPages } from '../../components/DailyReport';
+import { BalanceOverlay } from '../../components/BalanceReport';
+import { dailyPages, daySummary } from '../../components/DailyReport';
+import { DaySummaryView } from '../../components/DaySummaryView';
 import { fileSlug, ReportOverlay } from '../../components/ReportSheets';
 import { printReport } from '../../components/printReport';
 import {
@@ -435,6 +437,7 @@ function ProductionPage() {
   const search = useSearchParams();
   const devices = usePoll<Device[]>('/devices?limit=200&offset=0', 60000);
   const [deviceId, setDeviceId] = useState(search.get('device') ?? '');
+  const [balanceOpen, setBalanceOpen] = useState(false);
   // The page opens on the month so far: what the plant wants to know first.
   const [from, setFrom] = useState(() => `${plantToday().slice(0, 8)}01`);
   const [to, setTo] = useState(plantToday);
@@ -660,17 +663,8 @@ function ProductionPage() {
         </svg>
         Imprimir / PDF
       </button>
-      {/* The month on five A4 sheets, in its own tab, straight to the print dialog. */}
-      <button
-        type="button"
-        className="production-balance"
-        onClick={() =>
-          window.open(
-            `/production/balanco?device=${deviceId}&month=${from.slice(0, 7)}&print=1`,
-            '_blank',
-          )
-        }
-      >
+      {/* The month on five A4 sheets over the page, straight to the print dialog (share on a phone). */}
+      <button type="button" className="production-balance" onClick={() => setBalanceOpen(true)}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
           <path d="M14 2v6h6M8 17v-3M12 17v-6M16 17v-4" />
@@ -718,6 +712,9 @@ function ProductionPage() {
           button (top bar on a computer, middle of the bottom bar on a phone), so the tabs and the
           numbers are the first thing on screen. The big heading is kept for paper only. */}
       <PageChrome eyebrow="PRODUÇÃO" title="Histórico de produção" actions={device ? actions : null} />
+      {balanceOpen && deviceId && (
+        <BalanceOverlay deviceId={deviceId} initialMonth={from.slice(0, 7)} onClose={() => setBalanceOpen(false)} />
+      )}
       <div className="heading production-heading">
         <div>
           <div className="eyebrow">PRODUÇÃO</div>
@@ -1658,8 +1655,8 @@ function DetailModal({
   // The report on paper: two A4 sheets in the identity of the monthly balance (DailyReport),
   // printed on a computer and shared as a PDF on a phone.
   const [reportOpen, setReportOpen] = useState(false);
-  const reportPages = useMemo(() => {
-    if (!reportOpen || !detail.data) return null;
+  const reportInput = useMemo(() => {
+    if (!detail.data) return null;
     const asPart = (item: Row) => ({
       name: item.shift,
       start: item.start,
@@ -1673,7 +1670,7 @@ function DetailModal({
       idle: item.idle,
       manual: item.manual,
     });
-    return dailyPages({
+    return {
       kind: shownView,
       deviceName,
       siteName,
@@ -1692,8 +1689,14 @@ function DetailModal({
       hours: charts.data?.hours ?? [],
       pallets: charts.data?.pallets ?? [],
       board: detail.data,
-    });
-  }, [reportOpen, detail.data, charts.data, shown, shownView, shifts, deviceName, siteName]);
+    };
+  }, [detail.data, charts.data, shown, shownView, shifts, deviceName, siteName]);
+  // The screen opens with the report's own words; the sheets are drawn only when asked for.
+  const summary = useMemo(() => (reportInput ? daySummary(reportInput) : null), [reportInput]);
+  const reportPages = useMemo(
+    () => (reportOpen && reportInput ? dailyPages(reportInput) : null),
+    [reportOpen, reportInput],
+  );
   const reportTitle =
     shownView === 'day'
       ? `Relatório do dia ${brDate(shown.date)} · ${deviceName}`
@@ -1703,7 +1706,7 @@ function DetailModal({
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
-        className="modal-card production-detail-modal"
+        className={`modal-card production-detail-modal${shown.open ? '' : ' period-closed'}`}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="modal-title">
@@ -1761,73 +1764,12 @@ function DetailModal({
           </div>
         ) : (
           <>
-            <div className="production-detail-summary">
-              <div>
-                <span>Milheiros</span>
-                <b>{formatNumber(shown.milheiros, 2)}</b>
-              </div>
-              <div>
-                <span>Peças</span>
-                <b>{formatNumber(shown.pieces)}</b>
-              </div>
-              <div>
-                <span>Paletes</span>
-                <b>{formatNumber(shown.pallets)}</b>
-              </div>
-              <div>
-                <span>Toneladas</span>
-                <b>{formatNumber(shown.tons, 1)}</b>
-              </div>
-              <div>
-                <span>Meta</span>
-                <b>
-                  {shown.target && shown.targetMetric
-                    ? `${formatNumber(shown.target, metricInfo[shown.targetMetric].decimals)} ${metricInfo[shown.targetMetric].unit}`
-                    : '—'}
-                </b>
-              </div>
-              <div>
-                <span>% da meta</span>
-                <b>{reached == null ? '—' : `${formatNumber(reached * 100)}%`}</b>
-              </div>
-              <div>
-                <span>Aproveitamento</span>
-                <b>{machine == null ? '—' : `${formatNumber(machine * 100)}%`}</b>
-              </div>
-              <div>
-                <span>Tempo planejado</span>
-                <b>{shown.planned ? duration(shown.planned) : '—'}</b>
-              </div>
-            </div>
-            <div className="production-detail-products">
-              <div className="shift-section-title">Produtos</div>
-              {products.length ? (
-                <table className="production-table">
-                  <thead>
-                    <tr>
-                      <th>Produto</th>
-                      <th className="numeric">Milheiros</th>
-                      <th className="numeric">Peças</th>
-                      <th className="numeric">Paletes</th>
-                      <th className="numeric">Toneladas</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products.map((product) => (
-                      <tr key={product.product_code}>
-                        <td>{product.product_code}</td>
-                        <td className="numeric">{formatNumber(product.pieces / 1000, 2)}</td>
-                        <td className="numeric">{formatNumber(product.pieces)}</td>
-                        <td className="numeric">{formatNumber(product.pallets)}</td>
-                        <td className="numeric">{formatNumber(Number(product.tons), 1)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="shifts-help">Sem produção registrada.</p>
-              )}
-            </div>
+            {summary && (
+              <DaySummaryView
+                summary={summary}
+                onPickShift={(index) => shifts[index] && setPart(shifts[index].key)}
+              />
+            )}
             {row.offShift && (
               <p className="shifts-help">
                 Fora de turno: o quadro abaixo mostra o dia inteiro, e os totais acima só o que foi
@@ -1863,6 +1805,35 @@ function DetailModal({
                 focus="produced"
                 calculated={stored?.calculated ?? config.data?.calculated ?? []}
               />
+            </div>
+            <div className="production-detail-products">
+              <div className="shift-section-title">Produtos</div>
+              {products.length ? (
+                <table className="production-table">
+                  <thead>
+                    <tr>
+                      <th>Produto</th>
+                      <th className="numeric">Milheiros</th>
+                      <th className="numeric">Peças</th>
+                      <th className="numeric">Paletes</th>
+                      <th className="numeric">Toneladas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.map((product) => (
+                      <tr key={product.product_code}>
+                        <td>{product.product_code}</td>
+                        <td className="numeric">{formatNumber(product.pieces / 1000, 2)}</td>
+                        <td className="numeric">{formatNumber(product.pieces)}</td>
+                        <td className="numeric">{formatNumber(product.pallets)}</td>
+                        <td className="numeric">{formatNumber(Number(product.tons), 1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="shifts-help">Sem produção registrada.</p>
+              )}
             </div>
           </>
         )}

@@ -19260,3 +19260,226 @@ body:has(.report-overlay) .modal-backdrop:has(.action-modal) {
     U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
     U+2C60-2C7F, U+A720-A7FF;
 }
+
+/* Day/shift window: the report's first sheet on screen (DaySummaryView). One hero figure with its
+   goal, the supporting figures beside it, the verdict, then the shifts of a day. */
+.day-summary {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 18px;
+}
+.ds-hero {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 2fr;
+  gap: 22px;
+  padding: 20px 22px;
+  border: 1px solid color-mix(in srgb, var(--brand-accent, #12b8a6) 22%, #dfe6ec);
+  border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-accent, #12b8a6) 8%, #fff), #fff 70%);
+}
+.ds-label {
+  color: color-mix(in srgb, var(--brand-accent, #12b8a6) 72%, #0b2028);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+.ds-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ds-total strong {
+  color: #14232e;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.ds-total span {
+  color: #64788a;
+  font-size: 15px;
+}
+.ds-goal {
+  margin-top: 8px;
+  color: #3d5563;
+  font-size: 13.5px;
+}
+.ds-goal b {
+  color: #14232e;
+}
+.ds-bar {
+  display: block;
+  height: 7px;
+  margin: 8px 0 2px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e4ebef;
+}
+.ds-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--brand-accent, #12b8a6);
+}
+.ds-meta {
+  margin-top: 6px;
+  color: #64788a;
+  font-size: 12px;
+}
+.ds-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  align-content: center;
+  gap: 10px;
+}
+.ds-figures > div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid #dfe6ec;
+  border-radius: 12px;
+  background: #fff;
+}
+.ds-figures span {
+  color: #64788a;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.ds-figures b {
+  color: #14232e;
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ds-figures small {
+  color: color-mix(in srgb, var(--brand-accent, #12b8a6) 72%, #0b2028);
+  font-size: 11.5px;
+}
+.ds-insight {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 14px;
+  border-left: 3px solid var(--brand-accent, #12b8a6);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 7%, #fff);
+  color: #2a404c;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.ds-insight svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--brand-accent, #12b8a6);
+}
+.ds-insight b {
+  color: #14232e;
+}
+.ds-shifts {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+.ds-shifts h3 {
+  margin: 0;
+  color: #14232e;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ds-shift-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.ds-shift {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid #dfe6ec;
+  border-radius: 14px;
+  background: #f6f8fa;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.ds-shift:hover {
+  border-color: var(--brand-accent, #12b8a6);
+  transform: translateY(-1px);
+}
+.ds-shift.behind {
+  border: 2px solid var(--brand-accent, #12b8a6);
+}
+.ds-shift-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #64788a;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+.ds-shift-head small {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ds-shift-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ds-shift-value b {
+  color: #14232e;
+  font-size: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ds-shift-value em {
+  color: color-mix(in srgb, var(--brand-accent, #12b8a6) 80%, #0b2028);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+}
+.ds-shift > small {
+  color: #64788a;
+  font-size: 11.5px;
+}
+.ds-shift-foot {
+  color: #64788a;
+  font-size: 12px;
+}
+.ds-shift-foot b {
+  color: #14232e;
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .ds-hero {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 16px;
+  }
+  .ds-figures {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ds-total strong {
+    font-size: 34px;
+  }
+}
+
+/* A closed day or shift: the summary above already says what the board's head, figures and goal
+   banner say, so the board starts at its curve. A running shift keeps them (pace, projection). */
+.production-detail-modal.period-closed .shift-board > .shift-board-head,
+.production-detail-modal.period-closed .shift-board > .shift-kpis,
+.production-detail-modal.period-closed .shift-board > .shift-health {
+  display: none;
+}
