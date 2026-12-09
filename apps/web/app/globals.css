@@ -18951,6 +18951,26 @@ body.print-prep::after {
 .production-actions-sheet > button svg {
   flex: none;
 }
+/* The theme switch reads as one more item of the list: same size, padding and icon as the
+   actions above it (the dark theme keeps its own colours, its rule is more specific). */
+.production-actions-popover > .theme-toggle.with-label {
+  padding: 9px 12px;
+  gap: 9px;
+  border: 1px solid #d0dee1;
+  border-radius: 5px;
+  background: #fff;
+  font-size: 13px;
+}
+.production-actions-popover > .theme-toggle.with-label svg {
+  width: 16px;
+  height: 16px;
+}
+.production-actions-sheet > .theme-toggle.with-label {
+  padding: 13px;
+  gap: 9px;
+  border-radius: 11px;
+  font-size: 13px;
+}
 @media print {
   body.print-prep::after {
     display: none;
