@@ -34,7 +34,7 @@ export interface Adherence {
   }>;
 }
 
-interface Row {
+export interface AdherenceRow {
   key: string;
   label: string;
   /** Always a time: the registered one. */
@@ -66,10 +66,10 @@ const hours = (minutes: number) =>
  * it happens) and the difference. A pause is always two rows, leaving and coming back, so the
  * columns hold times only and line up.
  */
-export function rowsOf(data: Adherence, unitWord = 'blocos', tolerance = 0): Row[] {
-  const rows: Row[] = [];
+export function rowsOf(data: Adherence, unitWord = 'blocos', tolerance = 0): AdherenceRow[] {
+  const rows: AdherenceRow[] = [];
   // Inside the tolerance either way, a difference costs and gains nothing.
-  const push = (row: Row) =>
+  const push = (row: AdherenceRow) =>
     rows.push(
       tolerance > 0 && row.shift != null && row.shift !== 0 && Math.abs(row.shift) <= tolerance
         ? { ...row, effect: 0, tolerated: true }

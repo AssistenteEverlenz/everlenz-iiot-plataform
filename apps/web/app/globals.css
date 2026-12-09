@@ -19571,10 +19571,14 @@ body:has(.report-overlay) .modal-backdrop:has(.action-modal) {
   }
 }
 
-/* A closed day or shift: the summary above already says what the board's head, figures and goal
-   banner say, so the board starts at its curve. A running shift keeps them (pace, projection). */
-.production-detail-modal.period-closed .shift-board > .shift-board-head,
-.production-detail-modal.period-closed .shift-board > .shift-kpis,
+/* A closed day or shift: the summary above already says what was made, the goal and the
+   projection, and the board's "ritmo" is the last hour's (the report gives the pace while
+   producing), so those cards and the health strip go. The head and the pallet time stay: the
+   pallet card opens the ranking of the pallets. A running shift keeps everything. */
+.production-detail-modal.period-closed .shift-board .shift-kpi.kpi-said,
 .production-detail-modal.period-closed .shift-board > .shift-health {
   display: none;
+}
+.production-detail-modal.period-closed .shift-board > .shift-kpis {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }

@@ -1244,7 +1244,7 @@ export function ShiftBoardView({
       ) : (
         <>
           <div className="shift-kpis">
-            <div className={`shift-kpi hero ${canOpen ? 'clickable' : ''}`} {...opens('produced')}>
+            <div className={`shift-kpi hero kpi-said ${canOpen ? 'clickable' : ''}`} {...opens('produced')}>
               <span>Produzido</span>
               <b>
                 {formatNumber(board.totals.milheiros, 1)} <small>milheiros</small>
@@ -1256,7 +1256,7 @@ export function ShiftBoardView({
                 </Against>
               )}
             </div>
-            <div className={`shift-kpi ${canOpen ? 'clickable' : ''}`} {...opens('target')}>
+            <div className={`shift-kpi kpi-said ${canOpen ? 'clickable' : ''}`} {...opens('target')}>
               <span className="shift-kpi-title">
                 Meta
                 {!historical && (
@@ -1295,7 +1295,7 @@ export function ShiftBoardView({
                 </>
               )}
             </div>
-            <div className={`shift-kpi ${canOpen ? 'clickable' : ''}`} {...opens('projection')}>
+            <div className={`shift-kpi kpi-said ${canOpen ? 'clickable' : ''}`} {...opens('projection')}>
               <span>Projeção de fechamento</span>
               <b>
                 {formatNumber(
@@ -1321,7 +1321,7 @@ export function ShiftBoardView({
                 </Against>
               )}
             </div>
-            <div className={`shift-kpi ${canOpen ? 'clickable' : ''}`} {...opens('pace')}>
+            <div className={`shift-kpi kpi-said ${canOpen ? 'clickable' : ''}`} {...opens('pace')}>
               <span>Ritmo</span>
               <b>
                 {formatNumber(board.pacePerHour, info.decimals)} <small>{info.unit}/h</small>

@@ -31,6 +31,7 @@ import { mutate, usePoll, type Device } from '../../components/data';
 import { BalanceOverlay } from '../../components/BalanceReport';
 import { dailyPages, daySummary, type StopEvent } from '../../components/DailyReport';
 import { DaySummaryView } from '../../components/DaySummaryView';
+import { rowsOf, type Adherence } from '../../components/ShiftAdherence';
 import { fileSlug, ReportOverlay } from '../../components/ReportSheets';
 import { printReport } from '../../components/printReport';
 import {
@@ -1593,6 +1594,26 @@ function DetailModal({
     ? { data: stored.detail, error: null }
     : { data: liveDetail.data, error: liveDetail.error ?? photo.error };
   const charts = { data: stored ? stored.charts : liveCharts.data };
+  // Registered × real start, pauses and end, the table under the board's states: the report
+  // prints it too.
+  const boardSpan = detail.data?.board?.span;
+  const adherence = usePoll<{ adherence: Adherence | null; tolerance?: number }>(
+    boardSpan
+      ? `/devices/${deviceId}/shift-adherence?date=${shown.date}&start=${encodeURIComponent(boardSpan.start)}&end=${encodeURIComponent(boardSpan.end)}`
+      : null,
+    shown.open ? 60000 : 600000,
+  );
+  const adherenceRows = useMemo(
+    () =>
+      adherence.data?.adherence?.blocks.length
+        ? rowsOf(adherence.data.adherence, 'blocos', adherence.data.tolerance ?? 0)
+        : null,
+    [adherence.data],
+  );
+  const calculatedFields = useMemo(
+    () => photoCalculated(stored?.calculated ?? config.data?.calculated ?? [], stored),
+    [stored, config.data],
+  );
   const reached = attainment(row);
   const machine = utilization(row);
   const products = [...shown.products].sort((a, b) => b.pieces - a.pieces || b.pallets - a.pallets);
@@ -1695,8 +1716,10 @@ function DetailModal({
       pallets: charts.data?.pallets ?? [],
       board: detail.data,
       stopEvents: stopEvents.data?.all ?? null,
+      adherence: adherenceRows,
+      calculated: calculatedFields,
     };
-  }, [detail.data, charts.data, shown, shownView, shifts, deviceName, siteName, stopEvents.data]);
+  }, [detail.data, charts.data, shown, shownView, shifts, deviceName, siteName, stopEvents.data, adherenceRows, calculatedFields]);
   // The screen opens with the report's own words; the sheets are drawn only when asked for.
   const summary = useMemo(() => (reportInput ? daySummary(reportInput) : null), [reportInput]);
   const reportPages = useMemo(

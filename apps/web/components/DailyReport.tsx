@@ -12,6 +12,7 @@
 import { brandBand, brandFoot, brandHead, kit, sheet, uniqueIds, type Block, type Part } from './MonthlyBalance';
 import { metricInfo, stateInfo, type ProductionMetric, type ShiftBoardResponse } from './ShiftBoard';
 import type { DetailData } from './ShiftDetailModal';
+import type { AdherenceRow } from './ShiftAdherence';
 
 const { W, H, PX, CW, C, HEAD_H, nf, pct, t, rich, r, line, B, hours, span, brDay, opener, insight, block, stack, empty } = kit;
 
@@ -51,6 +52,10 @@ export interface DailyInput {
   board: ShiftBoardResponse | null;
   /** The stops the recorder wrote for the day (/devices/:id/stops); null while not loaded. */
   stopEvents?: StopEvent[] | null;
+  /** Registered × real start, pauses and end (ShiftAdherence.rowsOf), when the recorder has them. */
+  adherence?: AdherenceRow[] | null;
+  /** The card's own formulas over the period ("cortes por minuto"). */
+  calculated?: Array<{ label: string; value: string; unit: string }>;
 }
 /** One stop as the recorder wrote it: seconds are the in-shift part, micro is under 3 min. */
 export interface StopEvent {
@@ -68,6 +73,14 @@ const clockOf = (iso: string | null | undefined) =>
   iso ? new Date(new Date(iso).getTime() - 3 * 3600 * 1000).toISOString().slice(11, 16) : '';
 const hourOf = (iso: string) => Number(clockOf(iso).slice(0, 2));
 const fullDate = (date: string) => date.split('-').reverse().join('/');
+/** A pallet's time as the board reads it: minutes and seconds under ten minutes ("1 min 30 s"). */
+const clockSpan = (seconds: number) => {
+  if (seconds >= 600) return span(seconds);
+  const whole = Math.round(seconds);
+  const min = Math.floor(whole / 60);
+  const sec = whole % 60;
+  return min ? (sec ? `${min} min ${sec} s` : `${min} min`) : `${sec} s`;
+};
 
 function model(input: DailyInput) {
   const metric: ProductionMetric = input.targetMetric ?? 'milheiros';
@@ -105,6 +118,11 @@ function model(input: DailyInput) {
     .map((product) => ({ name: product.product_code, value: of(product) }))
     .filter((product) => product.value > 0)
     .sort((a, b) => b.value - a.value);
+  // Every product with its own counts, for the table under the split bar.
+  const productRows = input.products
+    .map((product) => ({ name: product.product_code, value: of(product), pieces: product.pieces, pallets: product.pallets, tons: Number(product.tons) }))
+    .filter((product) => product.value > 0 || product.pieces > 0)
+    .sort((a, b) => b.value - a.value || b.pieces - a.pieces);
   const products = ranked.slice(0, 4).map((product) => ({ ...product, share: productsTotal > 0 ? product.value / productsTotal : 0 }));
   if (ranked.length > 4) {
     const rest = ranked.slice(4).reduce((sum, product) => sum + product.value, 0);
@@ -178,6 +196,7 @@ function model(input: DailyInput) {
     behind,
     hourly,
     products,
+    productRows,
     palletAverage,
     lastPallet,
     stops,
@@ -302,7 +321,7 @@ function hero(m: Day) {
 function figureList(m: Day) {
   const list: Array<[string, string, string]> = [];
   if (m.counts.pieces) list.push([nf(m.totals.pieces), 'Peças', `${nf(m.totals.milheiros, 1)} milheiros`]);
-  if (m.counts.pallets) list.push([nf(m.totals.pallets), 'Paletes', m.palletAverage ? `1 a cada ${span(m.palletAverage)}` : '']);
+  if (m.counts.pallets) list.push([nf(m.totals.pallets), 'Paletes', m.palletAverage ? `1 a cada ${clockSpan(m.palletAverage)}` : '']);
   if (m.totals.tons > 0) list.push([nf(m.totals.tons, m.totals.tons >= 100 ? 0 : 1), 'Toneladas', '']);
   list.push([hours(m.time.producing), 'Produzindo', m.stopped >= 60 ? `${hours(m.stopped)} parada` : 'sem paradas']);
   return list;
@@ -533,7 +552,7 @@ function bPace(m: Day, n: string) {
       ? [span(m.longestStop.seconds), 'maior parada', `a partir das ${clockOf(m.longestStop.from)}`]
       : ['—', 'maior parada', 'sem paradas registradas'],
     m.counts.pallets && m.palletAverage
-      ? [span(m.palletAverage), 'por palete', 'tempo médio entre paletes']
+      ? [clockSpan(m.palletAverage), 'por palete', 'tempo médio produzindo']
       : [nf(m.stops.length), m.stops.length === 1 ? 'parada' : 'paradas', m.stopped >= 60 ? `${hours(m.stopped)} no total` : 'no período'],
   ];
   const cw = (CW - 2 * 14) / 3;
@@ -544,7 +563,112 @@ function bPace(m: Day, n: string) {
     p.push(t(x + 20, HEAD_H + 70, name, { size: 10.5, weight: 600, color: C.muted }));
     p.push(t(x + 20, HEAD_H + 90, note, { size: 9, color: C.soft }));
   });
-  return block(HEAD_H + 110, ...p);
+  // The card's own formulas ("cortes por minuto"), as the board shows them, under the pace.
+  const calculated = (m.calculated ?? []).filter((field) => field.value && field.value !== '—').slice(0, 4);
+  if (!calculated.length) return block(HEAD_H + 110, ...p);
+  const cy = HEAD_H + 124;
+  const fw = (CW - (calculated.length - 1) * 14) / calculated.length;
+  calculated.forEach((field, i) => {
+    const x = PX + i * (fw + 14);
+    p.push(r(x, cy, fw, 64, '#FFFFFF', { rx: 10, stroke: C.line }));
+    p.push(rich(x + 16, cy + 30, [[field.value, { weight: 600, color: C.text }], field.unit ? ` ${field.unit}` : ''], { size: 18, color: C.muted }));
+    p.push(t(x + 16, cy + 48, field.label, { size: 9.5, color: C.muted }));
+  });
+  return block(cy + 64, ...p);
+}
+
+/** Registered × real: when the line started, left for and came back from each pause, and stopped. */
+function bAdherence(m: Day, n: string) {
+  const rows = m.adherence ?? [];
+  if (!rows.length || rows.every((row) => row.real == null)) return null;
+  const lost = -rows.reduce((sum, row) => sum + Math.min(0, row.effect ?? 0), 0);
+  const gained = rows.reduce((sum, row) => sum + Math.max(0, row.effect ?? 0), 0);
+  const word = m.kind === 'day' ? 'O dia' : 'O turno';
+  const heading =
+    lost === 0 && gained === 0
+      ? 'Começou, pausou e terminou no horário'
+      : lost > 0
+        ? `${word} perdeu ${span(lost * 60)} nos horários${gained > 0 ? ` e ganhou ${span(gained * 60)}` : ''}`
+        : `${word} ganhou ${span(gained * 60)} nos horários`;
+  const p = [opener(n, 'Horário cadastrado × real', 'clock', heading, 'início, pausas e fim')];
+  const cols = [PX, PX + 230, PX + 340, PX + CW];
+  let y = HEAD_H + 8;
+  p.push(t(cols[0], y, 'MOMENTO', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
+  p.push(t(cols[1], y, 'CADASTRADO', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
+  p.push(t(cols[2], y, 'REAL', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
+  p.push(t(cols[3], y, 'DIFERENÇA', { size: 8, weight: 600, color: C.muted, spacing: 1.4, anchor: 'end' }));
+  y += 8;
+  p.push(line(PX, y, PX + CW, y));
+  for (const row of rows) {
+    y += 21;
+    const effect = row.effect ?? 0;
+    const said =
+      row.note ??
+      (row.real == null
+        ? '—'
+        : row.tolerated || effect === 0
+          ? 'no horário'
+          : effect < 0
+            ? `perdeu ${span(-effect * 60)}`
+            : `ganhou ${span(effect * 60)}`);
+    p.push(t(cols[0], y, row.label, { size: 10.5, weight: 600 }));
+    p.push(t(cols[1], y, row.planned, { size: 10.5, color: C.muted }));
+    p.push(t(cols[2], y, row.real ?? '—', { size: 10.5, weight: 600 }));
+    p.push(t(cols[3], y, said, { size: 10.5, weight: effect < 0 && !row.tolerated ? 700 : 400, color: effect < 0 && !row.tolerated ? C.primary : C.muted, anchor: 'end' }));
+    p.push(line(PX, y + 7, PX + CW, y + 7, C.wash));
+  }
+  return block(y + 10, ...p);
+}
+
+/** Each pallet's time, in the order they came out, against the average: the board's ranking on paper. */
+function bPallets(m: Day, n: string) {
+  const timed = m.pallets.filter((pallet) => pallet.seconds != null && pallet.seconds > 0) as Array<{ at: string; seconds: number }>;
+  if (timed.length < 3) return null;
+  const sorted = [...timed].map((pallet) => pallet.seconds).sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const average = m.palletAverage ?? median;
+  const slowest = [...timed].sort((a, b) => b.seconds - a.seconds).slice(0, 3);
+  const heading = `Um palete a cada ${clockSpan(average)}; o mais lento levou ${clockSpan(slowest[0].seconds)}`;
+  const p = [opener(n, 'Palete a palete', 'box', heading, 'tempo desde o palete anterior')];
+  const gx = PX + 34;
+  const gy = HEAD_H + 16;
+  const gw = CW - 34;
+  const gh = 120;
+  // A stop makes one pallet take an hour: the axis stops at four times the usual pallet, and a
+  // taller bar is cut with its time written on top.
+  const top = Math.max(Math.min(sorted.at(-1)!, median * 4), 60);
+  const tick = niceStep(top / 3);
+  for (let v = 0; v <= top + 1e-9; v += tick) {
+    const y = gy + gh - (v / top) * gh;
+    p.push(line(gx, y, gx + gw, y, C.line, v ? 0.8 : 1.2));
+    p.push(t(gx - 8, y + 3, v >= 60 ? `${nf(v / 60)} min` : `${nf(v)} s`, { size: 8, color: C.soft, anchor: 'end' }));
+  }
+  const slot = gw / timed.length;
+  const labels: string[] = [];
+  timed.forEach((pallet, i) => {
+    const cut = pallet.seconds > top;
+    const bh = (Math.min(pallet.seconds, top) / top) * gh;
+    const x = gx + i * slot;
+    const isSlow = slowest.includes(pallet);
+    p.push(r(x + slot * 0.12, gy + gh - bh, Math.max(slot * 0.76, 0.8), bh, isSlow ? C.accent : C.sky, { rx: slot > 4 ? 1.5 : 0 }));
+    if (cut && isSlow) labels.push(t(x + slot / 2, gy - 4, clockSpan(pallet.seconds), { size: 8, weight: 700, color: C.accent, anchor: 'middle' }));
+  });
+  p.push(...labels);
+  const ay = gy + gh - (Math.min(average, top) / top) * gh;
+  p.push(line(gx, ay, gx + gw, ay, C.text, 1.2, '4 3'));
+  p.push(t(gx + gw, ay - 5, `média produzindo ${clockSpan(average)}`, { size: 8.5, color: C.text, anchor: 'end' }));
+  p.push(t(gx, gy + gh + 16, clockOf(timed[0].at), { size: 7.5, color: C.muted }));
+  p.push(t(gx + gw, gy + gh + 16, clockOf(timed.at(-1)!.at), { size: 7.5, color: C.muted, anchor: 'end' }));
+  p.push(t(gx + gw / 2, gy + gh + 16, `${nf(timed.length)} paletes, na ordem em que saíram`, { size: 7.5, color: C.muted, anchor: 'middle' }));
+  const iy = gy + gh + 34;
+  p.push(
+    insight(iy, [
+      'Os mais lentos: ',
+      ...slowest.flatMap((pallet, i): Part[] => [i ? ' · ' : '', B(clockSpan(pallet.seconds)), ` às ${clockOf(pallet.at)}`]),
+      '. O tempo de um palete inclui as paradas no meio dele.',
+    ]),
+  );
+  return block(iy + 42, ...p);
 }
 
 // ---------- sheet 2: hour by hour, time, products ----------
@@ -768,15 +892,33 @@ function bProducts(m: Day, n: string) {
     if (product.share > 0.1) p.push(t(px + 8, HEAD_H + 15, pct(product.share), { size: 9.5, weight: 600, color: i < 3 ? '#FFFFFF' : C.primary }));
     px += w;
   });
-  m.products.forEach((product, i) => {
-    const y = HEAD_H + 54 + i * 24;
-    p.push(r(PX, y - 8, 9, 9, shades[i], { rx: 2 }));
-    p.push(t(PX + 16, y, product.name, { size: 10.5, weight: i === 0 ? 600 : 400 }));
-    p.push(line(PX + 220, y - 3, W - PX - 110, y - 3, C.line, 0.8, '1 3'));
-    p.push(t(W - PX - 54, y, pct(product.share), { size: 10, color: C.muted, anchor: 'end' }));
-    p.push(t(W - PX, y, m.big(product.value), { size: 10.5, weight: 600, anchor: 'end' }));
+  // Every product with its counts, as the window's table: the bar's colour beside the first four.
+  const rows = m.productRows.slice(0, 14);
+  const cols = [PX + CW - 300, PX + CW - 210, PX + CW - 120, PX + CW - 50, PX + CW];
+  let y = HEAD_H + 50;
+  p.push(t(PX, y, 'PRODUTO', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
+  ['MILHEIROS', 'PEÇAS', 'PALETES', 'TON.', '%'].forEach((name, i) =>
+    p.push(t(cols[i], y, name, { size: 8, weight: 600, color: C.muted, spacing: 1.2, anchor: 'end' })),
+  );
+  y += 8;
+  p.push(line(PX, y, PX + CW, y));
+  const total = m.productRows.reduce((sum, row) => sum + row.value, 0);
+  rows.forEach((row, i) => {
+    y += 21;
+    if (i < 4 && m.products[i]?.name === row.name) p.push(r(PX, y - 8, 9, 9, shades[i], { rx: 2 }));
+    p.push(t(PX + 16, y, row.name, { size: 10.5, weight: i === 0 ? 600 : 400 }));
+    p.push(t(cols[0], y, nf(row.pieces / 1000, 2), { size: 10.5, anchor: 'end' }));
+    p.push(t(cols[1], y, nf(row.pieces), { size: 10.5, anchor: 'end' }));
+    p.push(t(cols[2], y, nf(row.pallets), { size: 10.5, anchor: 'end' }));
+    p.push(t(cols[3], y, nf(row.tons, 1), { size: 10.5, anchor: 'end' }));
+    p.push(t(cols[4], y, total > 0 ? pct(row.value / total) : '—', { size: 10.5, weight: 600, anchor: 'end' }));
+    p.push(line(PX, y + 7, PX + CW, y + 7, C.wash));
   });
-  return block(HEAD_H + 54 + (m.products.length - 1) * 24 + 6, ...p);
+  if (m.productRows.length > rows.length) {
+    y += 20;
+    p.push(t(PX, y, `Mais ${m.productRows.length - rows.length} produtos na planilha (Exportar).`, { size: 9, color: C.muted }));
+  }
+  return block(y + 8, ...p);
 }
 
 /** The two sheets, as standalone SVG documents. */
@@ -792,14 +934,23 @@ export function dailyPages(input: DailyInput) {
   const next = () => String(++count).padStart(2, '0');
   const curve = bCurve(m, next());
   if (!curve) count = 1;
-  const second = m.kind === 'day' && m.parts.length > 1 ? bShifts(m, next()) : bPace(m, next());
+  const shiftsBlock = m.kind === 'day' && m.parts.length > 1 ? bShifts(m, next()) : null;
+  const second = shiftsBlock ?? bPace(m, next());
+  // A day of shifts keeps its pace too: the shifts come first, the pace right after.
+  const paceBlock = shiftsBlock ? bPace(m, next()) : null;
+  const adherenceBlock = bAdherence(m, String(count + 1).padStart(2, '0'));
+  if (adherenceBlock) next();
   const hoursBlock = bHours(m, next());
+  const palletsBlock = bPallets(m, String(count + 1).padStart(2, '0'));
+  if (palletsBlock) next();
   const timeBlock = bTime(m, next());
   const productsBlock = m.products.length > 1 ? bProducts(m, next()) : null;
   // The first sheet is the day's picture (with the curve, else the pace or the shifts); the
   // rest follow in order, as many to a sheet as fit above the footer.
   const first = curve ? [bFigures(m), curve] : [bFigures(m), second];
-  const rest = (curve ? [second, hoursBlock, timeBlock, productsBlock] : [hoursBlock, timeBlock, productsBlock]).filter((b): b is Block => b != null);
+  const rest = [curve ? second : null, paceBlock, adherenceBlock, hoursBlock, palletsBlock, timeBlock, productsBlock].filter(
+    (b): b is Block => b != null,
+  );
   const GAP = 40;
   const TOP = 136;
   const BOTTOM = H - 96;
