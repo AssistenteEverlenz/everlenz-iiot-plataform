@@ -42,6 +42,10 @@ interface PalletEvent {
   pallets: number;
   product: string | null;
 }
+/** The hour chart's marks, as on the printed report: best periods, the weakest one, the rest. */
+const MARK_TOP = 'color-mix(in srgb, var(--brand-accent, #12b8a6) 88%, #0b2028)';
+const MARK_LOW = '#e08a1e';
+const MARK_REST = 'color-mix(in srgb, var(--brand-accent, #12b8a6) 22%, #e6edf1)';
 export const DETAIL_STEPS = [
   { minutes: 5, label: '5 min' },
   { minutes: 10, label: '10 min' },
@@ -241,6 +245,15 @@ export function ShiftDetailCharts({
   if (!data.span) return <p className="shifts-help">Nenhum turno para detalhar.</p>;
   const total = hours.at(-1)?.cumulative ?? 0;
   const bestHour = [...hours].sort((a, b) => b.value - a.value)[0] ?? null;
+  // Four periods stand out, as on the printed report: the three that made the most (accent) and
+  // the weakest one between the first and the last that produced (amber); the rest stay pale.
+  const firstAt = hours.findIndex((hour) => hour.value > 0);
+  const lastAt = hours.length - 1 - [...hours].reverse().findIndex((hour) => hour.value > 0);
+  const working = firstAt >= 0 ? hours.slice(firstAt, lastAt + 1) : [];
+  const inner = working.length > 2 ? working.slice(1, -1) : working;
+  const weakest = [...inner].sort((a, b) => a.value - b.value)[0] ?? null;
+  const topHours = [...working].filter((hour) => hour !== weakest && hour.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
+  const markOf = (hour: (typeof hours)[number]) => (hour === weakest ? 'low' : topHours.includes(hour) ? 'top' : null);
   const showHours = focus !== 'pallets';
   const showPallets = focus === 'pallets' || focus === 'produced';
 
@@ -340,7 +353,7 @@ export function ShiftDetailCharts({
             <strong>Produção por período</strong>
             <div className="detail-chart">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={hours}>
+                <BarChart data={hours} margin={{ top: 22, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid
                     stroke="var(--detail-grid)"
                     strokeDasharray="3 6"
@@ -354,18 +367,29 @@ export function ShiftDetailCharts({
                       name === 'compareValue' ? (compare?.label ?? '') : 'produzido',
                     ]}
                   />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                    {hours.map((hour) => (
-                      <Cell
-                        key={hour.hour}
-                        fill={
-                          hour.value === bestHour?.value
-                            ? 'var(--brand-accent, #12b8a6)'
-                            : '#3d7f96'
-                        }
-                      />
-                    ))}
-                  </Bar>
+                  <Bar
+                    dataKey="value"
+                    animationDuration={0}
+                    // Each bar draws its own label, so a label can never land on a neighbour.
+                    shape={(props: unknown) => {
+                      const { x, y, width, height, index } = props as { x: number; y: number; width: number; height: number; index: number };
+                      const hour = hours[index];
+                      const mark = hour ? markOf(hour) : null;
+                      const fill = mark === 'top' ? MARK_TOP : mark === 'low' ? MARK_LOW : MARK_REST;
+                      const h = Math.max(Number(height) || 0, 0);
+                      return (
+                        <g>
+                          {h > 0 && <rect x={x} y={y} width={width} height={h} rx={4} fill={fill} />}
+                          {mark && hour && (
+                            <text x={x + width / 2} y={h > 0 ? y - 6 : y - 4} textAnchor="middle" fontSize={12} fontWeight={700} fill={fill}>
+                              {h > 0 ? number(hour.value, info.decimals) : 'sem produção'}
+                            </text>
+                          )}
+                          {mark === 'low' && h === 0 && <rect x={x} y={y - 2} width={width} height={2} fill={fill} />}
+                        </g>
+                      );
+                    }}
+                  />
                   {other && (
                     <Bar
                       dataKey="compareValue"
@@ -377,6 +401,19 @@ export function ShiftDetailCharts({
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            {topHours.length > 0 && (
+              <div className="detail-marks">
+                <span>
+                  <i style={{ background: MARK_TOP }} />
+                  {topHours.length > 1 ? `os ${topHours.length} períodos que mais produziram` : 'o período que mais produziu'}
+                </span>
+                {weakest && (
+                  <span>
+                    <i style={{ background: MARK_LOW }} />o que menos produziu
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="detail-section">

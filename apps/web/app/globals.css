@@ -19337,6 +19337,7 @@ body:has(.report-overlay) .modal-backdrop:has(.action-modal) {
 }
 .ds-figures > div {
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: 12px 14px;
   border: 1px solid #dfe6ec;
@@ -19462,6 +19463,145 @@ body:has(.report-overlay) .modal-backdrop:has(.action-modal) {
   color: #14232e;
   font-weight: 600;
 }
+/* What was made: icon tile + title, the split bar in the accent's shades, one row per product
+   with its colour chip, the counts, the figure in the board's unit and its share. */
+.ds-products {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid #dfe6ec;
+  border-radius: 14px;
+  background: #fff;
+}
+.ds-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ds-card-head h3 {
+  margin: 0;
+  color: #14232e;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ds-card-head small {
+  color: #64788a;
+  font-size: 12.5px;
+}
+.ds-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 14%, #fff);
+  color: color-mix(in srgb, var(--brand-accent, #12b8a6) 80%, #0b2028);
+}
+.ds-split {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.ds-split i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+}
+.ds-products .p0 {
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 92%, #0b2028);
+}
+.ds-products .p1 {
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 62%, #fff);
+}
+.ds-products .p2 {
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 38%, #fff);
+}
+.ds-products .p3 {
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 22%, #fff);
+}
+.ds-products .p4 {
+  background: #dfe6ec;
+}
+.ds-products ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-products li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #eef2f5;
+}
+.ds-products li:first-child {
+  border-top: 0;
+}
+.ds-chip {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.ds-product-name {
+  display: grid;
+  min-width: 0;
+}
+.ds-product-name b {
+  overflow: hidden;
+  color: #14232e;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-product-name small {
+  color: #64788a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ds-product-value {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.ds-product-value b {
+  color: #14232e;
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ds-product-value small {
+  color: #64788a;
+  font-size: 12px;
+}
+.ds-share {
+  justify-self: end;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-accent, #12b8a6) 10%, #fff);
+  color: color-mix(in srgb, var(--brand-accent, #12b8a6) 80%, #0b2028);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ds-products-more {
+  margin: 0;
+  color: #64788a;
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .ds-products li {
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+  }
+  .ds-products .ds-share {
+    display: none;
+  }
+}
 .ds-stops {
   border: 1px solid #dfe6ec;
   border-radius: 14px;
@@ -19581,4 +19721,24 @@ body:has(.report-overlay) .modal-backdrop:has(.action-modal) {
 }
 .production-detail-modal.period-closed .shift-board > .shift-kpis {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+/* The legend under the hour chart of the day window: what the dark and the amber bars mean. */
+.detail-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 6px;
+  color: #64788a;
+  font-size: 12px;
+}
+.detail-marks span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail-marks i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
 }

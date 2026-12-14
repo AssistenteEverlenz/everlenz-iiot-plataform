@@ -1835,35 +1835,6 @@ function DetailModal({
                 calculated={stored?.calculated ?? config.data?.calculated ?? []}
               />
             </div>
-            <div className="production-detail-products">
-              <div className="shift-section-title">Produtos</div>
-              {products.length ? (
-                <table className="production-table">
-                  <thead>
-                    <tr>
-                      <th>Produto</th>
-                      <th className="numeric">Milheiros</th>
-                      <th className="numeric">Peças</th>
-                      <th className="numeric">Paletes</th>
-                      <th className="numeric">Toneladas</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products.map((product) => (
-                      <tr key={product.product_code}>
-                        <td>{product.product_code}</td>
-                        <td className="numeric">{formatNumber(product.pieces / 1000, 2)}</td>
-                        <td className="numeric">{formatNumber(product.pieces)}</td>
-                        <td className="numeric">{formatNumber(product.pallets)}</td>
-                        <td className="numeric">{formatNumber(Number(product.tons), 1)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="shifts-help">Sem produção registrada.</p>
-              )}
-            </div>
           </>
         )}
       </div>

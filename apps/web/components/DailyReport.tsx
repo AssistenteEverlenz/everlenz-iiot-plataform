@@ -323,6 +323,8 @@ function figureList(m: Day) {
   if (m.counts.pieces) list.push([nf(m.totals.pieces), 'Peças', `${nf(m.totals.milheiros, 1)} milheiros`]);
   if (m.counts.pallets) list.push([nf(m.totals.pallets), 'Paletes', m.palletAverage ? `1 a cada ${clockSpan(m.palletAverage)}` : '']);
   if (m.totals.tons > 0) list.push([nf(m.totals.tons, m.totals.tons >= 100 ? 0 : 1), 'Toneladas', '']);
+  // The pace while producing ("paletes por hora"), which the board's KPI row used to give.
+  if (m.rate > 0) list.push([m.big(m.rate), 'Ritmo', `${m.unit.name}/h produzindo`]);
   list.push([hours(m.time.producing), 'Produzindo', m.stopped >= 60 ? `${hours(m.stopped)} parada` : 'sem paradas']);
   return list;
 }
@@ -566,15 +568,22 @@ function bPace(m: Day, n: string) {
   // The card's own formulas ("cortes por minuto"), as the board shows them, under the pace.
   const calculated = (m.calculated ?? []).filter((field) => field.value && field.value !== '—').slice(0, 4);
   if (!calculated.length) return block(HEAD_H + 110, ...p);
+  // The number leads; the unit sits small under it and the name under that, so a long unit
+  // ("Peças/hora") never runs out of a narrow card.
   const cy = HEAD_H + 124;
   const fw = (CW - (calculated.length - 1) * 14) / calculated.length;
+  const fit = (text: string, size: number) => {
+    const room = Math.floor((fw - 28) / (size * 0.56));
+    return text.length > room ? `${text.slice(0, Math.max(room - 1, 1))}…` : text;
+  };
   calculated.forEach((field, i) => {
     const x = PX + i * (fw + 14);
-    p.push(r(x, cy, fw, 64, '#FFFFFF', { rx: 10, stroke: C.line }));
-    p.push(rich(x + 16, cy + 30, [[field.value, { weight: 600, color: C.text }], field.unit ? ` ${field.unit}` : ''], { size: 18, color: C.muted }));
-    p.push(t(x + 16, cy + 48, field.label, { size: 9.5, color: C.muted }));
+    p.push(r(x, cy, fw, 78, '#FFFFFF', { rx: 10, stroke: C.line }));
+    p.push(t(x + 14, cy + 30, fit(field.value, 22), { size: 22, weight: 700, color: C.primary }));
+    if (field.unit) p.push(t(x + 14, cy + 46, fit(field.unit, 9.5), { size: 9.5, color: C.muted }));
+    p.push(t(x + 14, cy + 64, fit(field.label, 9.5), { size: 9.5, weight: 600, color: C.text }));
   });
-  return block(cy + 64, ...p);
+  return block(cy + 78, ...p);
 }
 
 /** Registered × real: when the line started, left for and came back from each pause, and stopped. */
@@ -681,7 +690,10 @@ function bHours(m: Day, n: string) {
   const working = firstAt >= 0 ? m.hourly.slice(firstAt, lastAt + 1) : [];
   const mean = working.length ? working.reduce((sum, hour) => sum + hour.value, 0) / working.length : 0;
   const inner = working.length > 2 ? working.slice(1, -1) : working;
-  const weakest = [...inner].sort((a, b) => a.value - b.value)[0];
+  // Four hours stand out: the three that made the most (dark blue) and the weakest one (amber),
+  // which leaves out the first and the last period, often partial. The rest stay pale.
+  const weakest = [...inner].sort((a, b) => a.value - b.value)[0] ?? null;
+  const best = [...working].filter((hour) => hour !== weakest && hour.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
   const flagged = weakest && weakest.value < mean * 0.7 ? weakest : null;
   const step = m.hourly.length > 1 ? (new Date(m.hourly[1].hour).getTime() - new Date(m.hourly[0].hour).getTime()) / 60000 : 60;
   const per = step >= 60 ? 'hora' : `${nf(step)} min`;
@@ -691,20 +703,25 @@ function bHours(m: Day, n: string) {
       ? flagged.value <= 0
         ? `Às ${clockOf(flagged.hour)} a linha não produziu`
         : `Às ${clockOf(flagged.hour)} a linha fez ${pct(flagged.value / mean)} da média`
-      : `Ritmo regular, média de ${m.big(mean)} ${m.unit.name} por ${per}`;
+      : best[0]
+        ? `Melhor hora às ${clockOf(best[0].hour)}, com ${m.big(best[0].value)} ${m.unit.name}`
+        : `Média de ${m.big(mean)} ${m.unit.name} por ${per}`;
   const p = [opener(n, 'Hora a hora', 'bars', heading, `${m.unit.name} por ${per} · traço = média`)];
   if (!produced.length) {
     p.push(empty(HEAD_H + 10, 'O registro do turno não tem produção por hora.'));
     return block(HEAD_H + 16, ...p);
   }
+  const TOP = C.primary;
+  const LOW = '#E08A1E';
+  const STOP_MARK = '#A7B1BC';
   const gx = PX + 34;
-  const gy = HEAD_H + 22;
+  const gy = HEAD_H + 26;
   const gw = CW - 34;
   const gh = 160;
   const max = Math.max(...m.hourly.map((hour) => hour.value), 1);
   const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
   const tick = steps.find((s) => max / s <= 4) ?? 20000;
-  const top = Math.ceil((max * 1.1) / tick) * tick;
+  const top = Math.ceil((max * 1.12) / tick) * tick;
   for (let v = 0; v <= top + 1e-9; v += tick) {
     const y = gy + gh - (v / top) * gh;
     p.push(line(gx, y, gx + gw, y, C.line, v ? 0.8 : 1.2));
@@ -712,32 +729,46 @@ function bHours(m: Day, n: string) {
   }
   const slot = gw / m.hourly.length;
   const every = Math.ceil(m.hourly.length / 14);
-  // The flagged period's label goes on after every bar, or a neighbour bar covers it on a long day.
+  // The marked bars' labels go on after every bar, or a neighbour bar covers them on a long day.
   const labels: string[] = [];
   m.hourly.forEach((hour, i) => {
     const x = gx + i * slot;
-    const isFlag = flagged === hour;
+    const isLow = weakest === hour;
+    const isTop = best.includes(hour);
+    const color = isLow ? LOW : isTop ? TOP : C.pale;
     if (hour.value > 0) {
       const bh = (hour.value / top) * gh;
-      p.push(r(x + slot * 0.16, gy + gh - bh, slot * 0.68, bh, isFlag ? C.accent : C.pale, { rx: 2 }));
-      if (isFlag) labels.push(t(x + slot / 2, gy + gh - bh - 8, m.big(hour.value), { size: 9, weight: 700, color: C.accent, anchor: 'middle' }));
-    } else if (isFlag) {
-      p.push(r(x + slot * 0.16, gy + gh - 2, slot * 0.68, 2, C.accent, { rx: 1 }));
-      labels.push(t(x + slot / 2, gy + gh - 10, 'sem produção', { size: 8.5, weight: 700, color: C.accent, anchor: 'middle' }));
+      p.push(r(x + slot * 0.16, gy + gh - bh, slot * 0.68, bh, color, { rx: 2 }));
+      if (isLow || isTop) labels.push(t(x + slot / 2, gy + gh - bh - 6, m.big(hour.value), { size: 9.5, weight: 700, color, anchor: 'middle' }));
+    } else if (isLow) {
+      p.push(r(x + slot * 0.16, gy + gh - 2, slot * 0.68, 2, LOW, { rx: 1 }));
+      labels.push(t(x + slot / 2, gy + gh - 10, 'sem produção', { size: 8.5, weight: 700, color: LOW, anchor: 'middle' }));
     }
-    // Stopped minutes in the period, as a thin mark under the axis.
+    // Stopped minutes in the period, as a thin grey mark under the axis.
     const stoppedShare = (hour.idle + hour.manual) / (step * 60);
-    if (stoppedShare > 0.05) p.push(r(x + slot * 0.16, gy + gh + 4, slot * 0.68 * Math.min(stoppedShare, 1), 3, C.primary, { rx: 1.5 }));
-    if (i % every === 0 || isFlag)
-      p.push(t(x + slot / 2, gy + gh + 20, clockOf(hour.hour), { size: 7.5, weight: isFlag ? 700 : 400, color: isFlag ? C.accent : C.muted, anchor: 'middle' }));
+    if (stoppedShare > 0.05) p.push(r(x + slot * 0.16, gy + gh + 4, slot * 0.68 * Math.min(stoppedShare, 1), 3, STOP_MARK, { rx: 1.5 }));
+    if (i % every === 0 || isLow || isTop)
+      p.push(t(x + slot / 2, gy + gh + 20, clockOf(hour.hour), { size: 7.5, weight: isLow || isTop ? 700 : 400, color: isLow ? LOW : isTop ? TOP : C.muted, anchor: 'middle' }));
   });
   p.push(...labels);
   const my = gy + gh - (mean / top) * gh;
   p.push(line(gx, my, gx + gw, my, C.text, 1.2, '4 3'));
   p.push(t(gx + gw, my - 5, `média ${m.big(mean)}`, { size: 8.5, color: C.text, anchor: 'end' }));
-  p.push(t(PX, gy + gh + 38, 'Traço azul sob cada barra: parte do período com a linha parada ou em manual.', { size: 8.5, color: C.soft }));
-  if (!flagged) return block(gy + gh + 42, ...p);
-  const iy = gy + gh + 54;
+  // The legend says what each colour means, the grey mark included.
+  const ly = gy + gh + 38;
+  let lx = PX;
+  const legend: Array<[string, string, number]> = [
+    [TOP, best.length > 1 ? `as ${best.length} horas que mais produziram` : 'a hora que mais produziu', 9],
+    [LOW, 'a que menos produziu', 9],
+    [STOP_MARK, 'traço sob a barra: tempo parado ou em manual', 3],
+  ];
+  for (const [color, name, h] of legend) {
+    if (color === LOW && !weakest) continue;
+    p.push(r(lx, ly - 4 - h / 2, 10, h, color, { rx: h > 3 ? 2 : 1.5 }), t(lx + 15, ly, name, { size: 8.5, color: C.muted }));
+    lx += 15 + name.length * 4.6 + 22;
+  }
+  if (!flagged) return block(ly + 6, ...p);
+  const iy = ly + 16;
   const stoppedThen = flagged.idle + flagged.manual;
   p.push(insight(iy, stoppedThen >= 300
     ? ['Às ', B(clockOf(flagged.hour)), ` a linha ficou ${span(stoppedThen)} parada ou em manual: é aí que o ${m.kind === 'day' ? 'dia' : 'turno'} perdeu ritmo.`]
@@ -938,17 +969,18 @@ export function dailyPages(input: DailyInput) {
   const second = shiftsBlock ?? bPace(m, next());
   // A day of shifts keeps its pace too: the shifts come first, the pace right after.
   const paceBlock = shiftsBlock ? bPace(m, next()) : null;
+  // What was made comes right after the pace: the product is the first question after "how much".
+  const productsBlock = m.products.length > 1 ? bProducts(m, next()) : null;
   const adherenceBlock = bAdherence(m, String(count + 1).padStart(2, '0'));
   if (adherenceBlock) next();
   const hoursBlock = bHours(m, next());
   const palletsBlock = bPallets(m, String(count + 1).padStart(2, '0'));
   if (palletsBlock) next();
   const timeBlock = bTime(m, next());
-  const productsBlock = m.products.length > 1 ? bProducts(m, next()) : null;
   // The first sheet is the day's picture (with the curve, else the pace or the shifts); the
   // rest follow in order, as many to a sheet as fit above the footer.
   const first = curve ? [bFigures(m), curve] : [bFigures(m), second];
-  const rest = [curve ? second : null, paceBlock, adherenceBlock, hoursBlock, palletsBlock, timeBlock, productsBlock].filter(
+  const rest = [curve ? second : null, paceBlock, productsBlock, adherenceBlock, hoursBlock, palletsBlock, timeBlock].filter(
     (b): b is Block => b != null,
   );
   const GAP = 40;
@@ -1012,6 +1044,32 @@ export function daySummary(input: DailyInput) {
     stops: (() => {
       const list = stopRows(m);
       return list.rows.length ? list : null;
+    })(),
+    products: (() => {
+      if (!m.productRows.length) return null;
+      const total = m.productRows.reduce((sum, row) => sum + row.value, 0);
+      const lead = m.productRows[0];
+      const rows = m.productRows.slice(0, 6).map((row) => ({
+        name: row.name,
+        value: m.big(row.value),
+        share: total > 0 ? row.value / total : 0,
+        shareText: total > 0 ? pct(row.value / total) : '—',
+        counts: [
+          row.pieces > 0 ? `${nf(row.pieces / 1000, 1)} milheiros` : null,
+          row.pieces > 0 ? `${nf(row.pieces)} peças` : null,
+          row.pallets > 0 ? `${nf(row.pallets)} paletes` : null,
+          row.tons > 0 ? `${nf(row.tons, 1)} t` : null,
+        ].filter((item): item is string => item != null),
+      }));
+      return {
+        unit: m.unit.name,
+        heading:
+          m.productRows.length === 1
+            ? `Só ${lead.name}`
+            : `${lead.name} foi o mais produzido, ${rows[0].shareText} do total`,
+        rows,
+        more: m.productRows.length > rows.length ? `Mais ${m.productRows.length - rows.length} produtos no Exportar CSV.` : null,
+      };
     })(),
   };
 }

@@ -60,6 +60,47 @@ export function DaySummaryView({ summary, onPickShift }: { summary: DaySummary; 
         </div>
       </div>
       {summary.verdict && <Said parts={summary.verdict} />}
+      {summary.products && (
+        <div className="ds-products">
+          <div className="ds-card-head">
+            <span className="ds-tile" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 8l-9-5-9 5 9 5 9-5z" />
+                <path d="M3 8v8l9 5 9-5V8" />
+                <path d="M12 13v8" />
+              </svg>
+            </span>
+            <div>
+              <h3>O que foi produzido</h3>
+              <small>{summary.products.heading}</small>
+            </div>
+          </div>
+          {summary.products.rows.length > 1 && (
+            <div className="ds-split" aria-hidden="true">
+              {summary.products.rows.map((row, index) => (
+                <i key={row.name} className={`p${Math.min(index, 4)}`} style={{ width: `${row.share * 100}%` }} />
+              ))}
+            </div>
+          )}
+          <ul>
+            {summary.products.rows.map((row, index) => (
+              <li key={row.name}>
+                <i className={`ds-chip p${Math.min(index, 4)}`} aria-hidden="true" />
+                <span className="ds-product-name">
+                  <b>{row.name}</b>
+                  <small>{row.counts.join(' · ')}</small>
+                </span>
+                <span className="ds-product-value">
+                  <b>{row.value}</b>
+                  <small>{summary.products!.unit}</small>
+                </span>
+                <span className="ds-share">{row.shareText}</span>
+              </li>
+            ))}
+          </ul>
+          {summary.products.more && <p className="ds-products-more">{summary.products.more}</p>}
+        </div>
+      )}
       {summary.shifts && (
         <div className="ds-shifts">
           <h3>{summary.shifts.heading}</h3>
