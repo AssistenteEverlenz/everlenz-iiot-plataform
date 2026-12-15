@@ -2,10 +2,11 @@
  * Relatório do dia / do turno: one day (or one shift) of a ceramic line on two A4 sheets, in the
  * same identity as the monthly balance (MonthlyBalance.tsx, whose drawing kit it reuses).
  *
- * Sheet 1 is the day at a glance: the hero number on the brand band with the path of the day
- * against the goal, the supporting figures, what the stops cost, then the shifts side by side (a
- * day) or the shift's pace (a shift). Sheet 2 is hour by hour, where the time went (with the
- * timeline of the machine's states) and the products. Every figure comes from the report the
+ * Sheet 1 opens with the day window's dark top (DayWindow.tsx), drawn on the brand band: the
+ * total with the goal, four boxes (goal, pace, producing, stopped), the path of the shift painted
+ * with the machine's states, the time of each state and four key figures; the verdict under it.
+ * The sections follow in the window's order, as many to a sheet as fit: the shifts, the products,
+ * hour by hour, where the time went with each stop, registered × real, pallet by pallet. Every figure comes from the report the
  * screen shows (the shift row, its photo or live detail, and the hour-by-hour chart data), so
  * paper and screen never disagree.
  */
@@ -207,6 +208,7 @@ function model(input: DailyInput) {
   };
 }
 type Day = ReturnType<typeof model>;
+type Win = ReturnType<typeof windowOf>;
 
 const label = (m: Day) => (m.kind === 'day' ? 'RELATÓRIO DO DIA' : 'RELATÓRIO DO TURNO');
 const title = (m: Day) =>
@@ -219,7 +221,17 @@ const period = (m: Day) =>
 
 // ---------- sheet 1: the day at a glance ----------
 const BAND = 440;
-function hero(m: Day) {
+/** Width of a text in the report's font, near enough to place what follows it. */
+const textWidth = (text: string, size: number, weight = 400) => text.length * size * (weight >= 600 ? 0.6 : 0.55);
+/** Width of a bold number: the thousands dot and the comma are narrow. */
+const numberWidth = (text: string, size: number) => [...text].reduce((w, ch) => w + (/[.,]/.test(ch) ? 0.28 : /\d/.test(ch) ? 0.6 : 0.5), 0) * size;
+/**
+ * The dark top of the first sheet, as the day window draws it (DayWindow.tsx): the total with
+ * the goal, four boxes (goal, pace, producing, stopped), the path of the shift with the area
+ * under it painted by what the machine was doing, the time of each state and four key figures.
+ * Returns the band's height, which grows with what the day has.
+ */
+function hero(m: Day, w: Win) {
   const p: string[] = [];
   const what =
     m.kind === 'day'
@@ -227,93 +239,161 @@ function hero(m: Day) {
       : m.offShift
         ? 'PRODUZIDO FORA DE TURNO'
         : `PRODUZIDO NO ${m.shiftName.toUpperCase()}${m.start && m.end ? ` · ${clockOf(m.start)}–${clockOf(m.end)}` : ''}`;
-  p.push(t(PX, 214, what, { size: 8, weight: 600, color: '#6FA8E6', spacing: 2.6 }));
-  p.push(t(PX - 3, 276, m.big(m.total), { size: m.big(m.total).length > 7 ? 46 : 60, weight: 700, color: '#FFFFFF', spacing: -1.5 }));
-  p.push(t(PX, 302, m.unit.name, { size: 14, weight: 500, color: '#C7D0D9' }));
-  if (m.ratio != null && m.target != null)
-    p.push(
-      rich(PX, 346, [[`${pct(m.ratio)} da meta`, { weight: 700, color: '#FFFFFF' }], m.total >= m.target ? ` · ${m.big(m.total - m.target)} acima` : ` · faltaram ${m.big(m.target - m.total)}`], { size: 13, color: '#C7D0D9' }),
-      rich(PX, 370, ['Meta ', [m.big(m.target), { weight: 700, color: '#FFFFFF' }], ` ${m.unit.name}`], { size: 11, color: '#C7D0D9' }),
-    );
-  else p.push(t(PX, 346, 'Sem meta cadastrada para este período', { size: 13, color: '#C7D0D9' }));
-  const extra: Part[] = [];
-  if (m.utilization != null) extra.push([`${pct(m.utilization)}`, { weight: 700, color: '#FFFFFF' }], ' de aproveitamento');
-  if (m.time.planned > 0) extra.push(`${extra.length ? ' · ' : ''}${span(m.time.planned)} planejadas`);
-  if (extra.length) p.push(rich(PX, 390, extra, { size: 11, color: '#C7D0D9' }));
-  // One product all day: named here, and the products section is left out.
-  let infoY = 410;
-  if (m.products.length === 1) {
-    p.push(rich(PX, infoY, ['Produto ', [m.products[0].name, { weight: 700, color: '#FFFFFF' }]], { size: 11, color: '#C7D0D9' }));
-    infoY += 20;
+  let y = 188;
+  p.push(t(PX, y, what, { size: 8, weight: 600, color: '#6FA8E6', spacing: 2.6 }));
+  const total = m.big(m.total);
+  const size = total.length > 7 ? 40 : 50;
+  y += 50;
+  p.push(t(PX - 2, y, total, { size, weight: 700, color: '#FFFFFF', spacing: -1.2 }));
+  // Big bold digits run narrower than the text estimate.
+  const unitX = PX + numberWidth(total, size) + 8;
+  p.push(t(unitX, y, m.unit.name, { size: 14, weight: 500, color: '#C7D0D9' }));
+  // The goal as a pill beside the number: how far it got, and by how much.
+  if (m.ratio != null && m.target != null) {
+    const said = `${pct(m.ratio)} da meta · ${m.total >= m.target ? `+${m.big(m.total - m.target)}` : `faltaram ${m.big(m.target - m.total)}`}`;
+    const pw = textWidth(said, 10, 600) + 26;
+    const px = W - PX - pw;
+    p.push(r(px, y - 22, pw, 26, m.total >= m.target ? 'rgba(61,155,255,.22)' : 'rgba(255,255,255,.08)', { rx: 13, stroke: m.total >= m.target ? '#3D9BFF' : 'rgba(255,255,255,.22)' }));
+    p.push(t(px + pw / 2, y - 5, said, { size: 10, weight: 600, color: '#FFFFFF', anchor: 'middle' }));
+  } else p.push(t(W - PX, y - 5, 'Sem meta cadastrada', { size: 10, color: '#C7D0D9', anchor: 'end' }));
+  if (m.open) {
+    y += 18;
+    p.push(t(PX, y, 'Em andamento quando o relatório foi gerado', { size: 9, color: '#6FA8E6' }));
   }
-  if (m.open) p.push(t(PX, infoY, 'Em andamento quando o relatório foi gerado', { size: 9.5, color: '#6FA8E6' }));
 
-  // The path of the day: production climbing, the goal dashed beside it (the board's own curve).
-  const curve = (m.board?.board?.curve ?? []).filter((point) => point.actual != null || point.planned != null);
-  const x0 = PX + 270;
-  const x1 = W - PX - 74;
-  const y0 = 196;
-  const y1 = 384;
-  let made: Array<[number, number]>;
-  let goal: Array<[number, number]> = [];
-  let startAt: number;
-  let endAt: number;
-  if (curve.length > 1) {
-    startAt = new Date(curve[0].t).getTime();
-    endAt = new Date(curve.at(-1)!.t).getTime();
-    made = curve.filter((point) => point.actual != null).map((point) => [new Date(point.t).getTime(), point.actual as number]);
-    goal = curve.filter((point) => point.planned != null).map((point) => [new Date(point.t).getTime(), point.planned as number]);
-  } else {
-    // No curve (a day without a goal): the produced total climbing hour by hour.
-    let sum = 0;
-    const step = m.hourly.length > 1 ? new Date(m.hourly[1].hour).getTime() - new Date(m.hourly[0].hour).getTime() : 3600000;
-    made = [];
-    for (const hour of m.hourly) {
-      const at = new Date(hour.hour).getTime();
-      if (!made.length) made.push([at, 0]);
-      sum += hour.value;
-      made.push([at + step, sum]);
+  // The four boxes.
+  y += 20;
+  const gap = 10;
+  const bw = (CW - gap * (w.boxes.length - 1)) / Math.max(w.boxes.length, 1);
+  const bh = 66;
+  w.boxes.forEach((box, i) => {
+    const x = PX + i * (bw + gap);
+    p.push(r(x, y, bw, bh, 'rgba(255,255,255,.055)', { rx: 10, stroke: 'rgba(255,255,255,.12)' }));
+    p.push(t(x + 14, y + 20, box.name.toUpperCase(), { size: 7.5, weight: 600, color: '#6FA8E6', spacing: 1.6 }));
+    const vs = box.value.length > 8 ? 15 : 19;
+    p.push(t(x + 14, y + 41, box.value, { size: vs, weight: 700, color: '#FFFFFF' }));
+    if (box.unit) p.push(t(x + 14 + numberWidth(box.value, vs) + 5, y + 41, box.unit, { size: 8.5, color: '#C7D0D9' }));
+    p.push(t(x + 14, y + 56, fit(box.note, bw - 24, 8.5), { size: 8.5, color: '#C7D0D9' }));
+  });
+  y += bh;
+
+  // The path of the shift, painted by state.
+  if (w.curve) {
+    y += 24;
+    p.push(path(w.curve, y, 150, total, m.unit.name));
+    y += 150 + 18;
+  } else y += 10;
+
+  // The time of each state.
+  if (w.states.length) {
+    y += 10;
+    let lx = PX;
+    for (const item of w.states) {
+      const label = `${item.name} ${item.time}${item.note ? ` · ${item.note}` : ''}`;
+      const width = 14 + textWidth(label, 8.5) + 18;
+      if (lx + width > W - PX + 10) {
+        lx = PX;
+        y += 16;
+      }
+      p.push(r(lx, y - 8, 9, 9, item.color, { rx: 2 }));
+      p.push(rich(lx + 14, y, [[item.name, { weight: 600, color: '#FFFFFF' }], ` ${item.time}${item.note ? ` · ${item.note}` : ''}`], { size: 8.5, color: '#C7D0D9' }));
+      lx += width;
     }
-    startAt = made[0]?.[0] ?? 0;
-    endAt = made.at(-1)?.[0] ?? 1;
   }
-  if (made.length < 2) return p.join('');
-  const max = Math.max(...made.map(([, v]) => v), ...goal.map(([, v]) => v), 1);
-  const top = max * 1.22;
-  const X = (at: number) => x0 + ((at - startAt) / Math.max(endAt - startAt, 1)) * (x1 - x0);
-  const Y = (v: number) => y1 - (v / top) * (y1 - y0);
-  const pts = (list: Array<[number, number]>) => list.map(([at, v]) => `${X(at).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
-  p.push(line(x0, y1, x1, y1, '#2A3340', 1));
-  if (goal.length > 1) p.push(`<polyline points="${pts(goal)}" fill="none" stroke="#7D8792" stroke-width="1.4" stroke-dasharray="4 4"/>`);
-  const box = `x="${x0 - 20}" y="${y0 - 30}" width="${x1 - x0 + 40}" height="${y1 - y0 + 60}"`;
-  p.push(`<defs><filter id="dayHalo" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="3.5"/></filter><filter id="daySoft" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="0.5"/></filter></defs>`);
-  const neon = (color: string, w: number) => `<polyline points="${pts(made)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
-  p.push(`<g filter="url(#dayHalo)" opacity=".85">${neon('#1F7BFF', 7)}</g>`, neon('#3D9BFF', 4.2), neon('#A8D2FF', 2.8), `<g filter="url(#daySoft)">${neon('#EEF6FF', 1.6)}</g>`);
-  let goalLabel: { x: number; y: number; below: number } | null = null;
-  if (goal.length > 1 && m.target != null) {
-    const [gat, gv] = goal.at(-1)!;
-    const gx = X(gat);
-    const gy = Y(gv);
-    p.push(line(gx, gy, gx, gy - 26, '#C7D0D9', 1.4), `<path d="M${gx} ${gy - 26} l14 5 l-14 5 z" fill="#6FA8E6"/>`);
-    goalLabel = { x: gx - 6, y: gy - 30, below: gy + 18 };
+
+  // The four key figures, under a thin line.
+  if (w.keys.length) {
+    y += 18;
+    p.push(line(PX, y, W - PX, y, 'rgba(255,255,255,.12)', 1));
+    const kw = CW / w.keys.length;
+    w.keys.forEach((key, i) => {
+      const x = PX + i * kw;
+      if (i) p.push(line(x - 10, y + 12, x - 10, y + 52, 'rgba(255,255,255,.12)', 1));
+      p.push(t(x, y + 22, key.name.toUpperCase(), { size: 7.5, weight: 600, color: '#6FA8E6', spacing: 1.6 }));
+      p.push(t(x, y + 40, fit(key.value, kw - 18, 13, 700), { size: 13, weight: 700, color: '#FFFFFF' }));
+      if (key.note) p.push(t(x, y + 54, fit(key.note, kw - 18, 8.5), { size: 8.5, color: '#C7D0D9' }));
+    });
+    y += 58;
   }
-  const [pat, pv] = made.at(-1)!;
-  const px = X(pat);
-  const py = Y(pv);
-  if (goalLabel && m.target != null) {
-    // Under the flag when the total's label would sit on it (a day well past its goal).
-    const totalY = py + (px > x1 - 40 ? 20 : 6);
-    const y = Math.abs(totalY - goalLabel.y) < 18 ? goalLabel.below : goalLabel.y;
-    p.push(t(goalLabel.x, y, `Meta ${m.big(m.target)}`, { size: 10, weight: 600, color: '#FFFFFF', anchor: 'end' }));
+  return { svg: p.join(''), h: Math.max(y + 22, BAND) };
+}
+/** A text cut with "…" to the room it has. */
+function fit(text: string, room: number, size: number, weight = 400) {
+  const max = Math.floor(room / (size * (weight >= 600 ? 0.6 : 0.55)));
+  return text.length > max ? `${text.slice(0, Math.max(max - 1, 1))}…` : text;
+}
+/** The path of the shift on the dark band (DayWindow's ShiftPath, on paper). */
+function path(curve: NonNullable<Win['curve']>, top: number, height: number, total: string, unit: string) {
+  const L = PX + 30;
+  const R = W - PX - 34;
+  const T = top;
+  const Bo = top + height - 18;
+  const pts = curve.points;
+  const t0 = pts[0].t;
+  const t1 = pts.at(-1)!.t;
+  const max = Math.max(1, ...pts.map((pt) => Math.max(pt.actual ?? 0, pt.planned ?? 0)), curve.target ?? 0) * 1.08;
+  const X = (at: number) => L + ((at - t0) / Math.max(t1 - t0, 1)) * (R - L);
+  const Y = (v: number) => Bo - (v / max) * (Bo - T);
+  const p: string[] = [];
+  for (const share of [0.5, 1]) {
+    const v = (max * share) / 1.08;
+    p.push(line(L, Y(v), R, Y(v), 'rgba(255,255,255,.08)', 1));
+    p.push(t(L - 6, Y(v) + 3, nf(Math.round(v)), { size: 7.5, color: '#7D8792', anchor: 'end' }));
   }
-  p.push(`<circle cx="${px}" cy="${py}" r="5" fill="#EEF6FF" stroke="#3D9BFF" stroke-width="2.5"/>`);
-  const right = px > x1 - 40;
-  p.push(t(right ? px - 10 : px + 12, py + (right ? 20 : 6), m.big(m.total), { size: 11, weight: 700, color: '#EEF6FF', anchor: right ? 'end' : 'start' }));
-  p.push(t(x0, y1 + 16, clockOf(new Date(startAt).toISOString()), { size: 8, color: '#7D8792', anchor: 'middle' }));
-  p.push(t(x1, y1 + 16, clockOf(new Date(endAt).toISOString()), { size: 8, color: '#7D8792', anchor: 'middle' }));
-  const ly = y1 + 34;
-  p.push(line(x0, ly - 3, x0 + 16, ly - 3, '#3D9BFF', 3), t(x0 + 22, ly, 'produzido', { size: 8.5, color: '#C7D0D9' }));
-  if (goal.length > 1) p.push(line(x0 + 84, ly - 3, x0 + 100, ly - 3, '#7D8792', 1.4, '4 3'), t(x0 + 106, ly, 'meta prevista', { size: 8.5, color: '#C7D0D9' }));
+  let last = -1;
+  pts.forEach((pt, i) => {
+    if (pt.actual != null) last = i;
+  });
+  // The area under the line, one shape per run of the same state.
+  for (let i = 0; i < last; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (a.actual == null || b.actual == null) continue;
+    const color = (stateInfo[a.state] ?? stateInfo.unknown).color;
+    p.push(`<path d="M${X(a.t).toFixed(1)} ${Bo}L${X(a.t).toFixed(1)} ${Y(a.actual).toFixed(1)}L${(X(b.t) + 0.4).toFixed(1)} ${Y(b.actual).toFixed(1)}L${(X(b.t) + 0.4).toFixed(1)} ${Bo}Z" fill="${color}" fill-opacity="${a.state === 'producing' ? 0.78 : 0.92}"/>`);
+  }
+  p.push(line(L, Bo, R, Bo, '#3A434D', 1));
+  const planned = pts.filter((pt) => pt.planned != null).map((pt, i) => `${i ? 'L' : 'M'}${X(pt.t).toFixed(1)} ${Y(pt.planned as number).toFixed(1)}`).join('');
+  if (planned) p.push(`<path d="${planned}" fill="none" stroke="#EEF6FF" stroke-width="1.4" stroke-dasharray="5 4" opacity=".5"/>`);
+  const plannedEnd = [...pts].reverse().find((pt) => pt.planned != null);
+  if (plannedEnd && curve.target != null) {
+    p.push(t(R + 5, Y(plannedEnd.planned as number) - 2, 'meta', { size: 7.5, color: '#C7D0D9' }));
+    p.push(t(R + 5, Y(plannedEnd.planned as number) + 8, nf(Math.round(curve.target)), { size: 7.5, weight: 700, color: '#EEF6FF' }));
+  }
+  const made = pts.slice(0, last + 1).filter((pt) => pt.actual != null).map((pt, i) => `${i ? 'L' : 'M'}${X(pt.t).toFixed(1)} ${Y(pt.actual as number).toFixed(1)}`).join('');
+  const box = `x="${L - 20}" y="${T - 30}" width="${R - L + 40}" height="${Bo - T + 60}"`;
+  p.push(`<defs><filter id="pathHalo" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="3"/></filter></defs>`);
+  p.push(`<g filter="url(#pathHalo)" opacity=".7"><path d="${made}" fill="none" stroke="#3D9BFF" stroke-width="6" stroke-linejoin="round"/></g>`);
+  p.push(`<path d="${made}" fill="none" stroke="#EEF6FF" stroke-width="1.8" stroke-linejoin="round"/>`);
+  // The longest stop, named where it flattened the line.
+  const longest = curve.longest && curve.longest.to != null && X(curve.longest.to) - X(curve.longest.from) > 40 ? curve.longest : null;
+  const longestY = longest ? pts.find((pt) => pt.t >= longest.from)?.actual : null;
+  if (longest && longestY != null) {
+    const lx = (X(longest.from) + X(longest.to!)) / 2;
+    p.push(t(lx, Math.max(Y(longestY) + 14, T + 10), 'parada', { size: 8, weight: 700, color: '#3A2700', anchor: 'middle' }));
+    p.push(t(lx, Math.max(Y(longestY) + 25, T + 21), longest.label, { size: 8, weight: 700, color: '#3A2700', anchor: 'middle' }));
+  }
+  const met = curve.metAt != null ? pts.find((pt) => pt.t >= curve.metAt!) : null;
+  const end = last >= 0 ? pts[last] : null;
+  if (met && met.actual != null) {
+    p.push(`<circle cx="${X(met.t).toFixed(1)}" cy="${Y(met.actual).toFixed(1)}" r="4.5" fill="#2FD39A" stroke="#0B0D10" stroke-width="1.8"/>`);
+    // Up and to the left of the dot, where the climbing line leaves room; left out when the end's
+    // label sits there (the goal box already says when it was met).
+    const crowded = end != null && end.actual != null && X(end.t) - X(met.t) < 190 && Math.abs(Y(end.actual) - Y(met.actual)) < 40;
+    if (!crowded)
+      p.push(t(X(met.t) - 9, Y(met.actual) - 7, `${curve.metLabel} · meta batida`, { size: 8.5, weight: 700, color: '#7EE2A8', anchor: 'end' }));
+  }
+  if (end && end.actual != null) {
+    p.push(`<circle cx="${X(end.t).toFixed(1)}" cy="${Y(end.actual).toFixed(1)}" r="3.5" fill="#FFFFFF"/>`);
+    p.push(t(Math.min(X(end.t) - 8, R - 8), Math.max(Y(end.actual) - 9, T - 4), `${clockOf(new Date(end.t).toISOString())} · ${total} ${unit}`, { size: 9.5, weight: 700, color: '#FFFFFF', anchor: 'end' }));
+  }
+  // Whole hours on the axis, about six of them.
+  const hoursLong = (t1 - t0) / 3600000;
+  const every = hoursLong > 14 ? 3 : hoursLong > 7 ? 2 : 1;
+  const firstHour = Math.ceil(t0 / 3600000) * 3600000;
+  for (let at = firstHour; at <= t1; at += 3600000)
+    if (Math.round((at - firstHour) / 3600000) % every === 0)
+      p.push(t(X(at), Bo + 14, clockOf(new Date(at).toISOString()), { size: 7.5, color: '#7D8792', anchor: 'middle' }));
   return p.join('');
 }
 
@@ -342,146 +422,37 @@ function figureInsight(m: Day): Part[] | null {
   return null;
 }
 
-function bFigures(m: Day) {
-  const p: string[] = [];
-  const list = figureList(m);
-  const fw = CW / Math.max(list.length, 1);
-  list.forEach(([value, name, note], i) => {
-    const x = PX + i * fw;
-    if (i) p.push(line(x - 14, 0, x - 14, 60, C.line));
-    p.push(t(x, 10, name.toUpperCase(), { size: 8, weight: 600, color: C.muted, spacing: 1.6 }));
-    p.push(t(x, 38, value, { size: 20, weight: 700, color: C.text }));
-    if (note) p.push(t(x, 56, note, { size: 9, weight: 500, color: C.primary }));
-  });
-  const parts = figureInsight(m);
-  if (!parts) return block(60, ...p);
-  p.push(insight(84, parts));
-  return block(126, ...p);
-}
-
-
-// ---------- the shift as the board draws it ----------
 /**
- * The board's S-curve on paper, in the board's own colours: production climbing against the
- * planned line, the area under it painted with what the machine was doing in each stretch
- * (segment k of the curve is timeline[k], a mixed stretch in slices), the projection dotted
- * while the shift runs. It is the picture the plant reads its day by, so it keeps its colours.
+ * Under the dark top: the day's verdict in one sentence and the card's own formulas ("cortes
+ * por minuto"), as the board shows them. The figures that used to sit here are the top's boxes.
  */
-function bCurve(m: Day, n: string) {
-  const board = m.board?.board;
-  const curve = board?.curve ?? [];
-  const timeline = board?.timeline ?? [];
-  if (curve.length < 2) return null;
-  const at = (iso: string) => new Date(iso).getTime();
-  const startAt = at(curve[0].t);
-  const endAt = at(curve.at(-1)!.t);
-  const values = curve.flatMap((point) => [point.planned, point.actual, point.projected]).filter((v): v is number => v != null);
-  const tick = niceStep(Math.max(...values, m.target ?? 0, 1) * 1.04 / 4);
-  const top = tick * 4;
-  const gx = PX + 34;
-  const gw = CW - 34;
-  const gy = HEAD_H + 14;
-  const gh = 210;
-  const X = (iso: string) => gx + ((at(iso) - startAt) / Math.max(endAt - startAt, 1)) * gw;
-  const Y = (v: number) => gy + gh - (v / top) * gh;
-  // When the line passed the goal, or where it ended against the plan.
-  const goal = m.target;
-  const crossed = goal != null ? curve.find((point) => point.actual != null && point.actual >= goal) : undefined;
-  const last = [...curve].reverse().find((point) => point.actual != null);
-  const plannedThen = last ? [...curve].reverse().find((point) => point.planned != null && at(point.t) <= at(last.t))?.planned ?? null : null;
-  const heading = crossed
-    ? `Passou da meta às ${clockOf(crossed.t)}`
-    : last && plannedThen != null && last.actual != null
-      ? last.actual >= plannedThen
-        ? `Terminou ${m.big(last.actual - plannedThen)} ${m.unit.name} acima do planejado`
-        : `Terminou ${m.big(plannedThen - last.actual)} ${m.unit.name} abaixo do planejado`
-      : 'A produção ao longo do período';
-  const p = [opener(n, m.kind === 'day' ? 'Como foi o dia' : 'Como foi o turno', 'pulse', heading, `${m.unit.name} acumulados · área = estado da máquina`)];
-  for (let i = 0; i <= 4; i++) {
-    const v = tick * i;
-    p.push(line(gx, Y(v), gx + gw, Y(v), i === 0 ? C.line : '#EEF1F4', 1));
-    p.push(t(gx - 8, Y(v) + 3, nf(v, v % 1 ? 1 : 0), { size: 7.5, color: C.soft, anchor: 'end' }));
+function bVerdict(m: Day) {
+  const p: string[] = [];
+  let y = 0;
+  const said = figureInsight(m);
+  if (said) {
+    p.push(insight(0, said));
+    y = 42;
   }
-  // The area, segment by segment, in the state's colour (slices for a mixed stretch).
-  const order = ['producing', 'waiting', 'closing', 'idle', 'manual', 'offline', 'pause'];
-  const seen = new Set<string>();
-  const area: string[] = [];
-  for (let k = 0; k + 1 < curve.length; k++) {
-    const a = curve[k];
-    const b = curve[k + 1];
-    if (a.actual == null || b.actual == null) continue;
-    const slot = timeline[k];
-    const mix = slot?.mix && Object.values(slot.mix).some((v) => v > 0) ? slot.mix : { [slot?.state ?? 'unknown']: 1 };
-    const total = Object.values(mix).reduce((sum, v) => sum + v, 0);
-    const x0 = X(a.t);
-    const x1 = X(b.t);
-    let from = 0;
-    for (const state of [...order, ...Object.keys(mix).filter((key) => !order.includes(key))]) {
-      const share = mix[state];
-      if (!share) continue;
-      const f0 = from / total;
-      const f1 = (from += share) / total;
-      const xa = x0 + (x1 - x0) * f0;
-      const xb = x0 + (x1 - x0) * f1;
-      const ya = Y(a.actual + (b.actual - a.actual) * f0);
-      const yb = Y(a.actual + (b.actual - a.actual) * f1);
-      const color = stateInfo[state]?.color ?? stateInfo.unknown.color;
-      seen.add(state);
-      // A hair wider than the slice, so no white seam shows between two of them.
-      area.push(`<path d="M${xa.toFixed(1)} ${(gy + gh).toFixed(1)}L${xa.toFixed(1)} ${ya.toFixed(1)}L${(xb + 0.4).toFixed(1)} ${yb.toFixed(1)}L${(xb + 0.4).toFixed(1)} ${(gy + gh).toFixed(1)}Z" fill="${color}" fill-opacity="0.85"/>`);
-    }
+  // The number leads; the unit sits small under it and the name under that, so a long unit
+  // ("Peças/hora") never runs out of a narrow card.
+  const calculated = (m.calculated ?? []).filter((field) => field.value && field.value !== '—').slice(0, 4);
+  if (calculated.length) {
+    const cy = y ? y + 14 : 0;
+    const fw = (CW - (calculated.length - 1) * 14) / calculated.length;
+    calculated.forEach((field, i) => {
+      const x = PX + i * (fw + 14);
+      p.push(r(x, cy, fw, 78, '#FFFFFF', { rx: 10, stroke: C.line }));
+      p.push(t(x + 14, cy + 30, fit(field.value, fw - 28, 22, 700), { size: 22, weight: 700, color: C.primary }));
+      if (field.unit) p.push(t(x + 14, cy + 46, fit(field.unit, fw - 28, 9.5), { size: 9.5, color: C.muted }));
+      p.push(t(x + 14, cy + 64, fit(field.label, fw - 28, 9.5, 600), { size: 9.5, weight: 600, color: C.text }));
+    });
+    y = cy + 78;
   }
-  p.push(...area);
-  const path = (key: 'planned' | 'actual' | 'projected') =>
-    curve
-      .filter((point) => point[key] != null)
-      .map((point, i) => `${i ? 'L' : 'M'}${X(point.t).toFixed(1)} ${Y(point[key] as number).toFixed(1)}`)
-      .join('');
-  const planned = path('planned');
-  const actual = path('actual');
-  const projected = m.open ? path('projected') : '';
-  if (planned) p.push(`<path d="${planned}" fill="none" stroke="#6B7C88" stroke-width="1.6" stroke-dasharray="5 4"/>`);
-  if (projected) p.push(`<path d="${projected}" fill="none" stroke="${C.primary}" stroke-width="1.6" stroke-dasharray="2 3"/>`);
-  if (actual) p.push(`<path d="${actual}" fill="none" stroke="#0F5132" stroke-width="2" stroke-linejoin="round"/>`);
-  if (goal != null && goal <= top) {
-    p.push(line(gx, Y(goal), gx + gw, Y(goal), C.primary, 0.8, '2 3'));
-    p.push(t(gx + 4, Y(goal) - 4, `meta ${m.big(goal)}`, { size: 8, weight: 600, color: C.primary }));
-  }
-  if (last?.actual != null) {
-    p.push(`<circle cx="${X(last.t).toFixed(1)}" cy="${Y(last.actual).toFixed(1)}" r="3.5" fill="#0F5132" stroke="#fff" stroke-width="1.5"/>`);
-    p.push(t(X(last.t) - 8, Y(last.actual) - 8, m.big(last.actual), { size: 9, weight: 700, color: C.text, anchor: 'end' }));
-  }
-  // Whole hours on the axis, about six of them.
-  const HOUR = 3600 * 1000;
-  const every = Math.max(1, Math.ceil((endAt - startAt) / HOUR / 7)) * HOUR;
-  for (let when = Math.ceil(startAt / HOUR) * HOUR; when <= endAt; when += every) {
-    const x = gx + ((when - startAt) / Math.max(endAt - startAt, 1)) * gw;
-    p.push(line(x, gy + gh, x, gy + gh + 3, C.line, 1));
-    p.push(t(x, gy + gh + 14, clockOf(new Date(when).toISOString()), { size: 7.5, color: C.soft, anchor: 'middle' }));
-  }
-  // The legend: the lines, then every state the area shows, on a second row when it runs out.
-  let lx = PX;
-  let ly = gy + gh + 32;
-  const legend = (mark: string, name: string) => {
-    const width = 22 + name.length * 4.9 + 16;
-    if (lx + width - 16 > W - PX) {
-      lx = PX;
-      ly += 16;
-    }
-    // The mark is drawn for the first row: shift it down to the row it lands on.
-    p.push(`<g transform="translate(${lx - PX},${ly - (gy + gh + 32)})">${mark}</g>`, t(lx + 22, ly + 3, name, { size: 8.5, color: C.muted }));
-    lx += width;
-  };
-  if (planned) legend(`<line x1="${PX}" y1="${gy + gh + 32}" x2="${PX + 16}" y2="${gy + gh + 32}" stroke="#6B7C88" stroke-width="1.6" stroke-dasharray="4 3"/>`, 'planejado');
-  legend(`<line x1="${PX}" y1="${gy + gh + 32}" x2="${PX + 16}" y2="${gy + gh + 32}" stroke="#0F5132" stroke-width="2"/>`, 'realizado');
-  if (projected) legend(`<line x1="${PX}" y1="${gy + gh + 32}" x2="${PX + 16}" y2="${gy + gh + 32}" stroke="${C.primary}" stroke-width="1.6" stroke-dasharray="2 3"/>`, 'projeção');
-  for (const state of [...order, ...[...seen].filter((key) => !order.includes(key))]) {
-    if (!seen.has(state)) continue;
-    const info = stateInfo[state] ?? stateInfo.unknown;
-    legend(r(PX + 3, gy + gh + 27, 10, 10, info.color, { rx: 2 }), info.label.toLowerCase());
-  }
-  return block(ly + 10, ...p);
+  return y ? block(y, ...p) : null;
 }
+
+
 /** A round step for the axis: 1, 2, 2.5 or 5 times a power of ten. */
 const niceStep = (v: number) => {
   const power = 10 ** Math.floor(Math.log10(v));
@@ -546,84 +517,58 @@ function bShifts(m: Day, n: string) {
   return block(HEAD_H + 210, ...p);
 }
 
-function bPace(m: Day, n: string) {
-  const p = [opener(n, m.kind === 'day' ? 'O ritmo do dia' : 'O ritmo do turno', 'pulse', m.rate > 0 ? `${m.big(m.rate)} ${m.unit.name} por hora produzindo` : 'Sem produção registrada', 'enquanto a linha produzia')];
-  const cards: Array<[string, string, string]> = [
-    [m.rate > 0 ? m.big(m.rate) : '—', `${m.unit.name} por hora`, 'nas horas produzindo'],
-    m.longestStop
-      ? [span(m.longestStop.seconds), 'maior parada', `a partir das ${clockOf(m.longestStop.from)}`]
-      : ['—', 'maior parada', 'sem paradas registradas'],
-    m.counts.pallets && m.palletAverage
-      ? [clockSpan(m.palletAverage), 'por palete', 'tempo médio produzindo']
-      : [nf(m.stops.length), m.stops.length === 1 ? 'parada' : 'paradas', m.stopped >= 60 ? `${hours(m.stopped)} no total` : 'no período'],
-  ];
-  const cw = (CW - 2 * 14) / 3;
-  cards.forEach(([value, name, note], i) => {
-    const x = PX + i * (cw + 14);
-    p.push(r(x, HEAD_H, cw, 110, C.wash, { rx: 12 }));
-    p.push(t(x + 20, HEAD_H + 50, value, { size: 26, weight: 600, color: i === 0 ? C.primary : C.text }));
-    p.push(t(x + 20, HEAD_H + 70, name, { size: 10.5, weight: 600, color: C.muted }));
-    p.push(t(x + 20, HEAD_H + 90, note, { size: 9, color: C.soft }));
-  });
-  // The card's own formulas ("cortes por minuto"), as the board shows them, under the pace.
-  const calculated = (m.calculated ?? []).filter((field) => field.value && field.value !== '—').slice(0, 4);
-  if (!calculated.length) return block(HEAD_H + 110, ...p);
-  // The number leads; the unit sits small under it and the name under that, so a long unit
-  // ("Peças/hora") never runs out of a narrow card.
-  const cy = HEAD_H + 124;
-  const fw = (CW - (calculated.length - 1) * 14) / calculated.length;
-  const fit = (text: string, size: number) => {
-    const room = Math.floor((fw - 28) / (size * 0.56));
-    return text.length > room ? `${text.slice(0, Math.max(room - 1, 1))}…` : text;
-  };
-  calculated.forEach((field, i) => {
-    const x = PX + i * (fw + 14);
-    p.push(r(x, cy, fw, 78, '#FFFFFF', { rx: 10, stroke: C.line }));
-    p.push(t(x + 14, cy + 30, fit(field.value, 22), { size: 22, weight: 700, color: C.primary }));
-    if (field.unit) p.push(t(x + 14, cy + 46, fit(field.unit, 9.5), { size: 9.5, color: C.muted }));
-    p.push(t(x + 14, cy + 64, fit(field.label, 9.5), { size: 9.5, weight: 600, color: C.text }));
-  });
-  return block(cy + 78, ...p);
-}
-
 /** Registered × real: when the line started, left for and came back from each pause, and stopped. */
-function bAdherence(m: Day, n: string) {
-  const rows = m.adherence ?? [];
-  if (!rows.length || rows.every((row) => row.real == null)) return null;
-  const lost = -rows.reduce((sum, row) => sum + Math.min(0, row.effect ?? 0), 0);
-  const gained = rows.reduce((sum, row) => sum + Math.max(0, row.effect ?? 0), 0);
+function bAdherence(m: Day, w: Win, n: string) {
+  const s = w.schedule;
+  if (!s || s.rows.every((row) => row.real == null)) return null;
+  const gained = s.rows.reduce((sum, row) => sum + (row.tolerated ? 0 : Math.max(0, row.effect ?? 0)), 0);
   const word = m.kind === 'day' ? 'O dia' : 'O turno';
   const heading =
-    lost === 0 && gained === 0
+    s.lost === 0 && gained === 0
       ? 'Começou, pausou e terminou no horário'
-      : lost > 0
-        ? `${word} perdeu ${span(lost * 60)} nos horários${gained > 0 ? ` e ganhou ${span(gained * 60)}` : ''}`
+      : s.lost > 0
+        ? `${word} perdeu ${span(s.lost * 60)} nos horários${gained > 0 ? ` e ganhou ${span(gained * 60)}` : ''}`
         : `${word} ganhou ${span(gained * 60)} nos horários`;
-  const p = [opener(n, 'Horário cadastrado × real', 'clock', heading, 'início, pausas e fim')];
+  const p = [opener(n, 'Horário cadastrado × real', 'clock', heading, s.cost ? `≈ ${s.cost} ${m.unit.name} no ritmo da linha` : 'início, pausas e fim')];
+  // The two lanes, as the window draws them: registered on top, what the line did under it.
+  let y = HEAD_H + 4;
+  if (s.planned.length && Number.isFinite(s.from) && s.to > s.from) {
+    const L = PX + 74;
+    const X = (minute: number) => L + ((minute - s.from) / Math.max(s.to - s.from, 1)) * (W - PX - L);
+    const fmt = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+    const marks = s.planned.flatMap(([a, b]) => [a, b]);
+    marks.forEach((minute, i) => p.push(t(X(minute), y, fmt(minute), { size: 7.5, color: C.muted, anchor: i === 0 ? 'start' : i === marks.length - 1 ? 'end' : 'middle' })));
+    p.push(t(PX, y + 18, 'Cadastrado', { size: 9, color: C.muted }));
+    for (const [a, b] of s.planned) p.push(r(X(a), y + 7, Math.max(X(b) - X(a), 1), 14, C.pale, { rx: 4 }));
+    p.push(t(PX, y + 44, 'Real', { size: 9, color: C.muted }));
+    for (const [a, b] of s.real) p.push(r(X(a), y + 33, Math.max(X(b) - X(a), 1), 14, stateInfo.producing.color, { rx: 4 }));
+    p.push(`<defs><pattern id="lostHatch" width="5" height="5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#FFFFFF"/><line x1="0" y1="0" x2="0" y2="5" stroke="${C.primary}" stroke-width="2"/></pattern></defs>`);
+    for (const [a, b] of s.lostBars) {
+      p.push(r(X(a), y + 33, Math.max(X(b) - X(a), 1), 14, 'url(#lostHatch)', { stroke: C.primary, sw: 0.8 }));
+      // Kept inside the margins: a loss at the very end is labelled from its right edge.
+      const mid = (X(a) + X(b)) / 2;
+      const edge = mid > W - PX - 24 ? 'end' : mid < L + 24 ? 'start' : 'middle';
+      if (b - a >= 1) p.push(t(edge === 'end' ? W - PX : edge === 'start' ? L : mid, y + 60, `−${span((b - a) * 60)}`, { size: 8.5, weight: 700, color: C.primary, anchor: edge }));
+    }
+    p.push(r(PX + CW - 250, y + 72, 10, 8, C.pale, { rx: 2 }), t(PX + CW - 236, y + 79, 'cadastrado', { size: 8, color: C.muted }));
+    p.push(r(PX + CW - 170, y + 72, 10, 8, stateInfo.producing.color, { rx: 2 }), t(PX + CW - 156, y + 79, 'a linha rodou', { size: 8, color: C.muted }));
+    p.push(r(PX + CW - 82, y + 72, 10, 8, 'url(#lostHatch)', { rx: 2, stroke: C.primary, sw: 0.8 }), t(PX + CW - 68, y + 79, 'perdido', { size: 8, color: C.muted }));
+    y += 100;
+  }
   const cols = [PX, PX + 230, PX + 340, PX + CW];
-  let y = HEAD_H + 8;
   p.push(t(cols[0], y, 'MOMENTO', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
   p.push(t(cols[1], y, 'CADASTRADO', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
   p.push(t(cols[2], y, 'REAL', { size: 8, weight: 600, color: C.muted, spacing: 1.4 }));
   p.push(t(cols[3], y, 'DIFERENÇA', { size: 8, weight: 600, color: C.muted, spacing: 1.4, anchor: 'end' }));
   y += 8;
   p.push(line(PX, y, PX + CW, y));
-  for (const row of rows) {
+  for (const row of s.rows) {
     y += 21;
-    const effect = row.effect ?? 0;
-    const said =
-      row.note ??
-      (row.real == null
-        ? '—'
-        : row.tolerated || effect === 0
-          ? 'no horário'
-          : effect < 0
-            ? `perdeu ${span(-effect * 60)}`
-            : `ganhou ${span(effect * 60)}`);
+    const lost = (row.effect ?? 0) < 0 && !row.tolerated;
     p.push(t(cols[0], y, row.label, { size: 10.5, weight: 600 }));
     p.push(t(cols[1], y, row.planned, { size: 10.5, color: C.muted }));
     p.push(t(cols[2], y, row.real ?? '—', { size: 10.5, weight: 600 }));
-    p.push(t(cols[3], y, said, { size: 10.5, weight: effect < 0 && !row.tolerated ? 700 : 400, color: effect < 0 && !row.tolerated ? C.primary : C.muted, anchor: 'end' }));
+    p.push(t(cols[3], y, row.text, { size: 10.5, weight: lost ? 700 : 400, color: lost ? C.primary : C.muted, anchor: 'end' }));
     p.push(line(PX, y + 7, PX + CW, y + 7, C.wash));
   }
   return block(y + 10, ...p);
@@ -681,7 +626,8 @@ function bPallets(m: Day, n: string) {
 }
 
 // ---------- sheet 2: hour by hour, time, products ----------
-function bHours(m: Day, n: string) {
+/** gh is the chart's height: shorter, and without its note, when it is fitted under the top. */
+function bHours(m: Day, n: string, gh = 160, note = true) {
   const produced = m.hourly.filter((hour) => hour.value > 0);
   const firstAt = m.hourly.findIndex((hour) => hour.value > 0);
   const lastAt = m.hourly.length - 1 - [...m.hourly].reverse().findIndex((hour) => hour.value > 0);
@@ -717,7 +663,6 @@ function bHours(m: Day, n: string) {
   const gx = PX + 34;
   const gy = HEAD_H + 26;
   const gw = CW - 34;
-  const gh = 160;
   const max = Math.max(...m.hourly.map((hour) => hour.value), 1);
   const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
   const tick = steps.find((s) => max / s <= 4) ?? 20000;
@@ -767,7 +712,7 @@ function bHours(m: Day, n: string) {
     p.push(r(lx, ly - 4 - h / 2, 10, h, color, { rx: h > 3 ? 2 : 1.5 }), t(lx + 15, ly, name, { size: 8.5, color: C.muted }));
     lx += 15 + name.length * 4.6 + 22;
   }
-  if (!flagged) return block(ly + 6, ...p);
+  if (!flagged || !note) return block(ly + 6, ...p);
   const iy = ly + 16;
   const stoppedThen = flagged.idle + flagged.manual;
   p.push(insight(iy, stoppedThen >= 300
@@ -785,7 +730,7 @@ const STATE_FILL: Record<string, string> = {
   waiting: C.ice,
   closing: C.ice,
 };
-function bTime(m: Day, n: string) {
+function bTime(m: Day, w: Win, n: string) {
   const total = m.time.producing + m.time.idle + m.time.manual;
   const heading = total > 0 ? `${pct(m.time.producing / total)} do tempo produzindo` : 'Sem tempo registrado';
   const p = [opener(n, 'Para onde foi o tempo', 'clock', heading, m.time.offline >= 60 ? `${hours(m.time.offline)} sem IHM, à parte` : 'tempo sem IHM nunca é parada')];
@@ -843,6 +788,23 @@ function bTime(m: Day, n: string) {
   // Each stop: when, what kind, how long. What the stops cost is said once, on the first sheet.
   const list = stopRows(m);
   if (list.rows.length) {
+    // The stops in four numbers, as the window's stops tab opens.
+    const tiles: Array<[string, string, string]> = [
+      [nf(w.stops.count), w.stops.count === 1 ? 'parada' : 'paradas', w.stops.micro ? `+ ${w.stops.micro.count} curtas` : 'acima de 3 min'],
+      [w.stops.total, 'tempo parado', 'fora das pausas'],
+      [w.stops.average ?? '—', 'em média', 'cada parada'],
+      [w.stops.longest?.duration ?? '—', 'a maior', w.stops.longest?.hours ?? ''],
+    ];
+    y += 18;
+    const tw = (CW - 3 * 10) / 4;
+    tiles.forEach(([value, name, note], i) => {
+      const x = PX + i * (tw + 10);
+      p.push(r(x, y, tw, 62, C.wash, { rx: 10 }));
+      p.push(t(x + 14, y + 28, value, { size: 17, weight: 700, color: i === 3 ? C.primary : C.text }));
+      p.push(t(x + 14, y + 44, name, { size: 9.5, weight: 600, color: C.muted }));
+      if (note) p.push(t(x + 14, y + 56, fit(note, tw - 24, 8), { size: 8, color: C.soft }));
+    });
+    y += 62;
     y += 22;
     p.push(t(PX, y, 'AS PARADAS, UMA A UMA', { size: 8, weight: 600, color: C.muted, spacing: 1.6 }));
     p.push(t(PX + CW, y, `${list.count} ${list.count === 1 ? 'parada' : 'paradas'} · ${list.total}`, { size: 8.5, color: C.muted, anchor: 'end' }));
@@ -952,51 +914,66 @@ function bProducts(m: Day, n: string) {
   return block(y + 8, ...p);
 }
 
-/** The two sheets, as standalone SVG documents. */
+/** The sheets, as standalone SVG documents. */
 export function dailyPages(input: DailyInput) {
   const m = model(input);
-  const page = (n: number, top: number, blocks: Block[], gap: number) =>
-    sheet(
-      (n === 1 ? brandBand(label(m), title(m), subtitle(m)) + hero(m) : brandHead(label(m), title(m), subtitle(m))) +
-        stack(top, blocks, gap) +
-        brandFoot(n, period(m)),
-    );
-  let count = 1;
-  const next = () => String(++count).padStart(2, '0');
-  const curve = bCurve(m, next());
-  if (!curve) count = 1;
-  const shiftsBlock = m.kind === 'day' && m.parts.length > 1 ? bShifts(m, next()) : null;
-  const second = shiftsBlock ?? bPace(m, next());
-  // A day of shifts keeps its pace too: the shifts come first, the pace right after.
-  const paceBlock = shiftsBlock ? bPace(m, next()) : null;
-  // What was made comes right after the pace: the product is the first question after "how much".
-  const productsBlock = m.products.length > 1 ? bProducts(m, next()) : null;
-  const adherenceBlock = bAdherence(m, String(count + 1).padStart(2, '0'));
-  if (adherenceBlock) next();
-  const hoursBlock = bHours(m, next());
-  const palletsBlock = bPallets(m, String(count + 1).padStart(2, '0'));
-  if (palletsBlock) next();
-  const timeBlock = bTime(m, next());
-  // The first sheet is the day's picture (with the curve, else the pace or the shifts); the
-  // rest follow in order, as many to a sheet as fit above the footer.
-  const first = curve ? [bFigures(m), curve] : [bFigures(m), second];
-  const rest = [curve ? second : null, paceBlock, productsBlock, adherenceBlock, hoursBlock, palletsBlock, timeBlock].filter(
-    (b): b is Block => b != null,
-  );
+  const w = windowOf(m);
+  const top = hero(m, w);
+  // The sections in the window's order (its summary tab, then stops, pallets, schedule):
+  // the shifts, what was made, hour by hour, where the time went with each stop, registered ×
+  // real, pallet by pallet. Numbered as they come; one that has nothing to say is left out.
+  let count = 0;
+  const number = () => String(count + 1).padStart(2, '0');
+  const counted = (b: Block | null) => {
+    if (b) count++;
+    return b;
+  };
+  const verdict = bVerdict(m);
   const GAP = 40;
   const TOP = 136;
   const BOTTOM = H - 96;
-  const sheets: Block[][] = [];
-  let y = BOTTOM;
-  for (const b of rest) {
-    if (!sheets.length || y + b.h > BOTTOM) {
+  const firstTop = top.h + 30;
+  const shifts = m.kind === 'day' && m.parts.length > 1 ? counted(bShifts(m, number())) : null;
+  const products = m.products.length > 1 ? counted(bProducts(m, number())) : null;
+  // Hour by hour right under the top, when nothing comes before it: shorter (and without its
+  // note, which the stops list and the heading already tell) rather than half a sheet blank.
+  let hoursBlock = bHours(m, number());
+  const room = BOTTOM - firstTop - (verdict ? verdict.h + GAP : 0);
+  if (!shifts && !products && hoursBlock.h > room) {
+    // All but the chart stays the same height: the chart takes what is left, down to 110 with
+    // its note, else down to 100 without it.
+    const rest = hoursBlock.h - 160;
+    const restBare = bHours(m, number(), 160, false).h - 160;
+    if (room - rest >= 110) hoursBlock = bHours(m, number(), room - rest);
+    else if (room - restBare >= 100) hoursBlock = bHours(m, number(), Math.min(room - restBare, 160), false);
+  }
+  const sections = [
+    shifts,
+    products,
+    counted(hoursBlock),
+    counted(bTime(m, w, number())),
+    counted(bAdherence(m, w, number())),
+    counted(bPallets(m, number())),
+  ].filter((b): b is Block => b != null);
+  // The first sheet holds the top and the verdict, then as many sections as fit above the
+  // footer; the rest follow, as many to a sheet as fit.
+  const sheets: Block[][] = [verdict ? [verdict] : []];
+  let y = firstTop + (verdict ? verdict.h + GAP : 0);
+  for (const b of sections) {
+    if (y + b.h > BOTTOM) {
       sheets.push([]);
       y = TOP;
     }
     sheets.at(-1)!.push(b);
     y += b.h + GAP;
   }
-  return uniqueIds([page(1, BAND + 34, first, 40), ...sheets.map((blocks, i) => page(i + 2, TOP, blocks, GAP))]);
+  const page = (n: number, blocks: Block[]) =>
+    sheet(
+      (n === 1 ? brandBand(label(m), title(m), subtitle(m), top.h) + top.svg : brandHead(label(m), title(m), subtitle(m))) +
+        stack(n === 1 ? firstTop : TOP, blocks, GAP) +
+        brandFoot(n, period(m)),
+    );
+  return uniqueIds(sheets.map((blocks, i) => page(i + 1, blocks)));
 }
 
 /**

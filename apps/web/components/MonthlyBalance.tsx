@@ -433,16 +433,16 @@ type Balance = ReturnType<typeof buildBalance>;
 // ---------- frame ----------
 const BAND = 440;
 /** The dark brand band of a report's first sheet: lettering, neon symbol, energy line. */
-export function brandBand(label: string, title: string, subtitle: string) {
+export function brandBand(label: string, title: string, subtitle: string, height = BAND) {
   const rad = 50;
   const cx = W - PX - rad;
   const cy = 74;
   const lineY = cy + (267 / 282) * rad;
   return [
-    r(0, 0, W, BAND, 'url(#preto)'),
-    r(0, 0, W, BAND, 'url(#pontos)'),
+    r(0, 0, W, height, 'url(#preto)'),
+    r(0, 0, W, height, 'url(#pontos)'),
     `<defs><radialGradient id="spot" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${rad * 2.2}"><stop offset="0" stop-color="#1A4F8A" stop-opacity=".5"/><stop offset=".6" stop-color="#123A66" stop-opacity=".12"/><stop offset="1" stop-color="#0B0D10" stop-opacity="0"/></radialGradient></defs>`,
-    `<rect x="${cx - rad * 2.2}" y="0" width="${rad * 4.4}" height="${BAND}" fill="url(#spot)"/>`,
+    `<rect x="${cx - rad * 2.2}" y="0" width="${rad * 4.4}" height="${height}" fill="url(#spot)"/>`,
     energyLine(0, cx, cy, rad),
     symbolNeon(cx, cy, rad),
     lettering(PX, lineY - 40, 18, '#FFFFFF'),
