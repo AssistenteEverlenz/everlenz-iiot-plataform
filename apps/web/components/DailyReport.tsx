@@ -1090,7 +1090,19 @@ function windowOf(m: Day) {
     const [h, mm] = text.split(':').map(Number);
     return Number.isFinite(h) && Number.isFinite(mm) ? h * 60 + mm : null;
   };
-  const rows = m.adherence ?? [];
+  // A moment the recorder dated outside the shift (a pause still open from the day before
+  // gave "left 18 h early") is no difference at all: one larger than the registered shift
+  // itself is left out, and its real time is not drawn.
+  const plannedSpan = (m.adherence ?? []).reduce((total, row, i, all) => {
+    if (!(row.key.startsWith('start-') || row.key.endsWith('-in'))) return total;
+    const close = all.slice(i + 1).find((next) => next.key.endsWith('-out') || next.key.startsWith('end-'));
+    const a = minuteOf(row.planned);
+    const b = close ? minuteOf(close.planned) : null;
+    return a != null && b != null && b > a ? total + (b - a) : total;
+  }, 0);
+  const rows = (m.adherence ?? []).map((row) =>
+    row.effect != null && plannedSpan > 0 && Math.abs(row.effect) > plannedSpan ? { ...row, effect: null, real: null, note: 'horário inválido' } : row,
+  );
   const lostMinutes = rows.reduce((sum, row) => sum + Math.max(0, -(row.effect ?? 0)), 0);
   const plannedBars: Array<[number, number]> = [];
   const realBars: Array<[number, number]> = [];
@@ -1105,7 +1117,7 @@ function windowOf(m: Day) {
       openReal = real;
     } else {
       if (openPlanned != null && planned != null) plannedBars.push([openPlanned, planned]);
-      if (openReal != null && real != null) realBars.push([openReal, real]);
+      if (openReal != null && real != null && real > openReal) realBars.push([openReal, real]);
       openPlanned = null;
       openReal = null;
     }
@@ -1119,7 +1131,8 @@ function windowOf(m: Day) {
     const real = minuteOf(row.real);
     if (planned == null || real == null) continue;
     const opens = row.key.startsWith('start-') || row.key.endsWith('-in');
-    lostBars.push(opens ? [planned, real] : [real, planned]);
+    const bar: [number, number] = opens ? [planned, real] : [real, planned];
+    if (bar[1] > bar[0]) lostBars.push(bar);
   }
   const firstReal = rows.find((row) => row.key.startsWith('start-'))?.real ?? null;
   const lastReal = [...rows].reverse().find((row) => row.key.startsWith('end-'))?.real ?? null;
@@ -1174,7 +1187,7 @@ function windowOf(m: Day) {
       ? {
           key: 'schedule',
           name: 'Horários',
-          value: schedule.lostText ? `−${schedule.lostText}` : 'no horário',
+          value: schedule.lostText ? `−${schedule.lostText}` : rows.some((row) => row.real) ? 'no horário' : 'sem registro',
           note: [firstReal ? `entrou ${firstReal}` : null, lastReal ? `saiu ${lastReal}` : null].filter(Boolean).join(' · '),
         }
       : null,

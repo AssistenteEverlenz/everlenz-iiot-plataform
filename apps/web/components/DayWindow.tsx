@@ -44,6 +44,28 @@ const ICONS: Record<string, ReactNode> = {
   ),
   offline: <path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M9 16a5 5 0 0 1 6 0M3 3l18 18" />,
   bars: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />,
+  summary: (
+    <>
+      <rect x="3" y="3" width="7" height="9" rx="1.5" />
+      <rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" />
+      <rect x="3" y="16" width="7" height="5" rx="1.5" />
+    </>
+  ),
+  board: (
+    <>
+      <rect x="2" y="4" width="20" height="13" rx="2" />
+      <path d="M8 21h8M12 17v4M6 13l3-4 3 2 4-5" />
+    </>
+  ),
+};
+const TAB_ICON: Record<DayTab, string> = {
+  summary: 'summary',
+  hours: 'bars',
+  stops: 'stopped',
+  pallets: 'product',
+  schedule: 'schedule',
+  board: 'board',
 };
 
 function Icon({ name, size = 17 }: { name: string; size?: number }) {
@@ -272,13 +294,33 @@ export function DayHero({
           </div>
         ))}
       </div>
-      <nav className="dw-tabs" aria-label="Seções do período">
-        {tabs.map((item) => (
-          <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => onTab(item.key)} aria-current={tab === item.key ? 'page' : undefined}>
-            {item.name}
-          </button>
-        ))}
-      </nav>
+      {/* The tabs of the Everlenz panels (Gestão's QuadroAbas): equal columns, the icon on top,
+          only the open one says its name; a lit blue stroke throws light upwards. */}
+      <div role="tablist" aria-label="Seções do período" className="dw-tabs" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+        {tabs.map((item) => {
+          const on = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-label={item.name}
+              title={on ? undefined : item.name}
+              className={on ? 'active' : ''}
+              onClick={() => onTab(item.key)}
+            >
+              <span className="dw-tab-light" aria-hidden="true" />
+              <span className="dw-tab-stroke" aria-hidden="true" />
+              <span className="dw-tab-icon">
+                <Icon name={TAB_ICON[item.key]} size={22} />
+              </span>
+              <span className="dw-tab-name">{item.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="dw-fade-out" aria-hidden="true" />
     </section>
   );
 }

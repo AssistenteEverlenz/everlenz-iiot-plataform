@@ -139,6 +139,7 @@
     --dw-plan: #2c3d44;
     --dw-run: #173229;
     --dw-pale: color-mix(in srgb, var(--brand-accent, #1b5585) 35%, #1a2a30);
+    --dw-ground: #12191c;
   }
   :root[data-theme='dark'] .dw-legend .dw-legend-goal i {
     border-top-color: #eef6ff;

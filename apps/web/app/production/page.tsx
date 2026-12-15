@@ -1754,6 +1754,9 @@ function DetailModal({
         className={`modal-card production-detail-modal${shown.open ? '' : ' period-closed'}`}
         onMouseDown={(event) => event.stopPropagation()}
       >
+        {/* The dark top of the Everlenz panels runs edge to edge: title, actions, the period
+            picker and the hero with its tabs. */}
+        <div className="dw-top">
         <div className="modal-title">
           <div>
             <div className="eyebrow">
@@ -1799,6 +1802,18 @@ function DetailModal({
             ))}
           </div>
         )}
+        {detail.data && summary ? (
+          <DayHero
+            summary={summary}
+            label={siteName && siteName !== deviceName ? `${siteName} · ${deviceName}` : deviceName}
+            tab={activeTab}
+            onTab={setTab}
+            tabs={dayTabs}
+          />
+        ) : (
+          <div className="dw-fade-out" aria-hidden="true" />
+        )}
+        </div>
         {!detail.data ? (
           <div className="production-detail-loading">
             {detail.error ? (
@@ -1809,15 +1824,7 @@ function DetailModal({
           </div>
         ) : (
           <>
-            {summary && (
-              <DayHero
-                summary={summary}
-                label={siteName && siteName !== deviceName ? `${siteName} · ${deviceName}` : deviceName}
-                tab={activeTab}
-                onTab={setTab}
-                tabs={dayTabs}
-              />
-            )}
+            <div className="dw-panel" key={activeTab}>
             {row.offShift && (
               <p className="shifts-help">
                 Fora de turno: o quadro da linha mostra o dia inteiro, e os totais acima só o que foi
@@ -1857,6 +1864,7 @@ function DetailModal({
                 detailWindow={photoWindow(stored)}
               />
             )}
+            </div>
             {reportOpen && reportPages && (
               <ReportOverlay
                 pages={reportPages}
