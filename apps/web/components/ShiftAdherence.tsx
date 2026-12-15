@@ -31,6 +31,8 @@ export interface Adherence {
     firstBlocks: string | null;
     open: boolean;
     ahead: boolean;
+    /** The line was already stopped when the pause began (shift-adherence.ts); older APIs omit it. */
+    idle?: boolean;
   }>;
 }
 
@@ -100,7 +102,9 @@ export function rowsOf(data: Adherence, unitWord = 'blocos', tolerance = 0): Adh
     pauses.forEach((pause, at) => {
       const name = pauses.length > 1 ? `Pausa ${at + 1}` : 'Pausa';
       // The line ran through the pause: there is no leaving or coming back to compare.
-      const through = !pause.ahead && !pause.start;
+      const through = !pause.ahead && !pause.start && !pause.idle;
+      // Already stopped before it: no leaving or coming back, and nothing lost to the pause.
+      const idle = pause.idle ? 'linha já parada' : undefined;
       const leave = pause.start ? minutesBetween(pause.start, pause.planned.start) : null;
       const back = pause.end ? minutesBetween(pause.end, pause.planned.end) : null;
       push({
@@ -111,7 +115,7 @@ export function rowsOf(data: Adherence, unitWord = 'blocos', tolerance = 0): Adh
         // Leaving for it later keeps the line running longer.
         effect: leave,
         shift: leave,
-        note: through ? 'sem parar' : undefined,
+        note: through ? 'sem parar' : idle,
       });
       push({
         key: `p${index}-${at}-in`,
@@ -120,7 +124,7 @@ export function rowsOf(data: Adherence, unitWord = 'blocos', tolerance = 0): Adh
         real: pause.end ? clock(pause.end) : null,
         effect: back == null ? null : -back,
         shift: back,
-        note: through ? 'sem parar' : undefined,
+        note: through ? 'sem parar' : idle,
         hint:
           pause.firstBlocks && pause.end
             ? `Primeiros blocos às ${clock(pause.firstBlocks)} · produção firme a partir de ${clock(pause.end)}`

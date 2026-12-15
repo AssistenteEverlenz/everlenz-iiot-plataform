@@ -64,6 +64,12 @@ export interface Adherence {
     open: boolean;
     /** The pause is still ahead. */
     ahead: boolean;
+    /**
+     * The line was already stopped when the pause began: it had not started the shift yet, or the
+     * stop came from before it (Indusfer 2026-12-11: a stop open since 16:14 the day before was read
+     * as leaving for lunch, 18 h 35 "lost"). There is no leaving or coming back to compare.
+     */
+    idle: boolean;
   }>;
 }
 
@@ -163,7 +169,9 @@ export function adherenceOf(occurrences: ShiftOccurrence[], parts: Array<Window 
       const touching = stops.filter(
         (stop) => stop.start.getTime() < pause.end.getTime() && stop.end.getTime() > pause.start.getTime(),
       );
-      const first = touching[0];
+      // Only a stop that began after production held in this shift is leaving for the pause.
+      const idle = touching.length > 0 && (start == null || touching[0].start.getTime() < start);
+      const first = idle ? undefined : touching[0];
       // Back when production holds again: running for a minute and stopping again is not back.
       const back = first ? heldFrom(runs, first.start.getTime(), to.getTime()) : null;
       const open = Boolean(first) && back == null;
@@ -174,7 +182,8 @@ export function adherenceOf(occurrences: ShiftOccurrence[], parts: Array<Window 
         end: back == null ? null : new Date(back).toISOString(),
         firstBlocks: back != null && resumed && resumed.start.getTime() < back ? resumed.start.toISOString() : null,
         open,
-        ahead: ahead && !first,
+        ahead: ahead && !first && !idle,
+        idle,
       });
     }
   });
