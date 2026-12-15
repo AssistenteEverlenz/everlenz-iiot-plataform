@@ -1004,9 +1004,278 @@ export function dailyPages(input: DailyInput) {
  * against the goal, the figures, the verdict and, for a day, its shifts), so screen and paper
  * never tell two stories. Parts are plain text or [text, style]: a style means bold.
  */
+/*
+ * What the day window draws around its numbers: the dark top (four boxes, the path of the shift
+ * painted with the machine's states, the time of each state, four key figures) and its tabs
+ * (hour by hour, the stops, registered × real). Read from the same model as the sheets.
+ */
+function windowOf(m: Day) {
+  const board = m.board?.board ?? null;
+  // The boxes of the top.
+  const longest = m.longestStop;
+  const curvePoints = board?.curve ?? [];
+  const boardTarget = board?.target?.value ?? null;
+  const metAt =
+    boardTarget != null && boardTarget > 0
+      ? (curvePoints.find((point) => point.actual != null && point.actual >= boardTarget)?.t ?? null)
+      : null;
+  const boxes: Array<{ key: string; name: string; value: string; unit?: string; note: string; tone?: 'good' | 'warn' }> = [];
+  if (m.target != null)
+    boxes.push({
+      key: 'goal',
+      name: 'Meta',
+      value: m.big(m.target),
+      note:
+        m.total >= m.target
+          ? `+${m.big(m.total - m.target)}${metAt ? ` · bateu às ${clockOf(metAt)}` : ''}`
+          : `faltaram ${m.big(m.target - m.total)}`,
+      tone: m.total >= m.target ? 'good' : 'warn',
+    });
+  if (m.rate > 0)
+    boxes.push({
+      key: 'pace',
+      name: 'Ritmo',
+      value: m.big(m.rate),
+      unit: `${m.unit.name}/h`,
+      note: m.palletAverage ? `1 a cada ${clockSpan(m.palletAverage)}` : 'produzindo',
+    });
+  boxes.push({
+    key: 'producing',
+    name: 'Produzindo',
+    value: span(m.time.producing),
+    note: m.utilization != null ? `${pct(m.utilization)} de aproveitamento` : 'sem tempo registrado',
+  });
+  boxes.push({
+    key: 'stopped',
+    name: 'Parada',
+    value: span(m.stopped),
+    note: m.stops.length
+      ? `${m.stops.length} ${m.stops.length === 1 ? 'parada' : 'paradas'}${longest ? ` · maior ${span(longest.seconds)}` : ''}`
+      : 'sem paradas registradas',
+    tone: m.stopped >= 60 ? 'warn' : undefined,
+  });
+
+  // The path of the shift: each point with the state of its stretch.
+  const curve =
+    curvePoints.length > 1
+      ? {
+          points: curvePoints.map((point, i) => ({
+            t: new Date(point.t).getTime(),
+            actual: point.actual,
+            planned: point.planned,
+            state: board?.timeline[i]?.state ?? 'unknown',
+          })),
+          target: boardTarget,
+          metAt: metAt ? new Date(metAt).getTime() : null,
+          metLabel: metAt ? clockOf(metAt) : null,
+          longest: longest ? { from: new Date(longest.from).getTime(), to: longest.to ? new Date(longest.to).getTime() : null, label: span(longest.seconds) } : null,
+        }
+      : null;
+
+  // Time of each state, in the legend's order.
+  const states = [
+    { state: 'producing', name: 'Produzindo', seconds: m.time.producing, note: '' },
+    { state: 'idle', name: 'Parada', seconds: m.time.idle, note: m.stops.length ? `${m.stops.length} vezes` : '' },
+    { state: 'manual', name: 'Manual', seconds: m.time.manual, note: '' },
+    { state: 'waiting', name: 'Aguardando início', seconds: board?.time.waiting ?? 0, note: '' },
+    { state: 'pause', name: 'Pausa', seconds: board?.time.pause ?? 0, note: '' },
+    { state: 'offline', name: 'Sem IHM', seconds: m.time.offline, note: 'não é parada' },
+  ]
+    .filter((item) => item.seconds >= 60 || item.state === 'producing')
+    .map((item) => ({ ...item, color: (stateInfo[item.state] ?? stateInfo.unknown).color, time: span(item.seconds) }));
+
+  // Registered × real, as bars: each block runs from a start (or a return) to a leave (or an end).
+  const minuteOf = (text: string | null) => {
+    if (!text) return null;
+    const [h, mm] = text.split(':').map(Number);
+    return Number.isFinite(h) && Number.isFinite(mm) ? h * 60 + mm : null;
+  };
+  const rows = m.adherence ?? [];
+  const lostMinutes = rows.reduce((sum, row) => sum + Math.max(0, -(row.effect ?? 0)), 0);
+  const plannedBars: Array<[number, number]> = [];
+  const realBars: Array<[number, number]> = [];
+  let openPlanned: number | null = null;
+  let openReal: number | null = null;
+  for (const row of rows) {
+    const opens = row.key.startsWith('start-') || row.key.endsWith('-in');
+    const planned = minuteOf(row.planned);
+    const real = minuteOf(row.real);
+    if (opens) {
+      openPlanned = planned;
+      openReal = real;
+    } else {
+      if (openPlanned != null && planned != null) plannedBars.push([openPlanned, planned]);
+      if (openReal != null && real != null) realBars.push([openReal, real]);
+      openPlanned = null;
+      openReal = null;
+    }
+  }
+  // What was lost, from each moment's own difference (the tolerance and a shift still running,
+  // whose later moments have not happened, are respected): late start or return, early leave or end.
+  const lostBars: Array<[number, number]> = [];
+  for (const row of rows) {
+    if (row.effect == null || row.effect >= 0 || row.tolerated) continue;
+    const planned = minuteOf(row.planned);
+    const real = minuteOf(row.real);
+    if (planned == null || real == null) continue;
+    const opens = row.key.startsWith('start-') || row.key.endsWith('-in');
+    lostBars.push(opens ? [planned, real] : [real, planned]);
+  }
+  const firstReal = rows.find((row) => row.key.startsWith('start-'))?.real ?? null;
+  const lastReal = [...rows].reverse().find((row) => row.key.startsWith('end-'))?.real ?? null;
+  const schedule = rows.length
+    ? {
+        lost: lostMinutes,
+        lostText: lostMinutes > 0 ? span(lostMinutes * 60) : null,
+        // What the lost minutes would have made at the pace while producing.
+        cost: lostMinutes > 0 && m.rate > 0 ? m.big((lostMinutes / 60) * m.rate) : null,
+        rows: rows.map((row) => ({
+          label: row.label,
+          planned: row.planned,
+          real: row.real,
+          effect: row.effect,
+          tolerated: row.tolerated ?? false,
+          note: row.note ?? null,
+          text:
+            row.effect == null
+              ? (row.note ?? '—')
+              : row.tolerated || row.effect === 0
+                ? 'no horário'
+                : row.effect < 0
+                  ? `perdeu ${span(-row.effect * 60)}`
+                  : `ganhou ${span(row.effect * 60)}`,
+        })),
+        planned: plannedBars,
+        real: realBars,
+        lostBars,
+        from: Math.min(...plannedBars.map(([a]) => a), ...realBars.map(([a]) => a)),
+        to: Math.max(...plannedBars.map(([, b]) => b), ...realBars.map(([, b]) => b)),
+        firstReal,
+        lastReal,
+      }
+    : null;
+
+  // The four key figures under the path.
+  const lead = m.productRows[0];
+  const productsTotal = m.productRows.reduce((sum, row) => sum + row.value, 0);
+  const keys = [
+    lead
+      ? {
+          key: 'product',
+          name: m.productRows.length > 1 ? 'Mais produzido' : 'Produto',
+          value: lead.name,
+          note: productsTotal > 0 ? `${pct(lead.value / productsTotal)} do ${m.kind === 'day' ? 'dia' : 'turno'}` : '',
+        }
+      : null,
+    m.palletAverage
+      ? { key: 'pallet', name: 'Por palete', value: clockSpan(m.palletAverage), note: 'média produzindo' }
+      : null,
+    schedule
+      ? {
+          key: 'schedule',
+          name: 'Horários',
+          value: schedule.lostText ? `−${schedule.lostText}` : 'no horário',
+          note: [firstReal ? `entrou ${firstReal}` : null, lastReal ? `saiu ${lastReal}` : null].filter(Boolean).join(' · '),
+        }
+      : null,
+    { key: 'offline', name: 'Sem IHM', value: m.time.offline >= 60 ? span(m.time.offline) : '0 min', note: 'à parte, não é parada' },
+  ].filter((item): item is { key: string; name: string; value: string; note: string } => item != null);
+
+  // Hour by hour, with the four marked periods.
+  const firstAt = m.hourly.findIndex((hour) => hour.value > 0);
+  const lastAt = m.hourly.length - 1 - [...m.hourly].reverse().findIndex((hour) => hour.value > 0);
+  const working = firstAt >= 0 ? m.hourly.slice(firstAt, lastAt + 1) : [];
+  const mean = working.length ? working.reduce((sum, hour) => sum + hour.value, 0) / working.length : 0;
+  const inner = working.length > 2 ? working.slice(1, -1) : working;
+  const weakest = [...inner].sort((a, b) => a.value - b.value)[0] ?? null;
+  const best = [...working].filter((hour) => hour !== weakest && hour.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
+  const step = m.hourly.length > 1 ? (new Date(m.hourly[1].hour).getTime() - new Date(m.hourly[0].hour).getTime()) / 60000 : 60;
+  const hourRows = m.hourly.map((hour) => ({
+    label: clockOf(hour.hour),
+    value: hour.value,
+    text: m.big(hour.value),
+    mark: hour === weakest ? ('low' as const) : best.includes(hour) ? ('top' as const) : null,
+    producing: hour.producing,
+    stopped: hour.idle + hour.manual,
+    slot: step * 60,
+  }));
+  const hourHeading = !working.length
+    ? 'Sem produção registrada por hora'
+    : [
+        best.length ? `Melhores às ${[...best].sort((a, b) => a.hour.localeCompare(b.hour)).map((hour) => clockOf(hour.hour)).join(', ').replace(/, ([^,]*)$/, ' e $1')}` : null,
+        weakest ? (weakest.value <= 0 ? `às ${clockOf(weakest.hour)} não produziu` : `a mais fraca às ${clockOf(weakest.hour)}`) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+  // The whole shift as a strip, for the stops tab: the board's own stretches.
+  const timeline = board?.timeline ?? [];
+  const stripEnd = curvePoints.at(-1)?.t ?? m.end ?? null;
+  const strip =
+    timeline.length > 1 && stripEnd
+      ? {
+          from: new Date(timeline[0].t).getTime(),
+          to: new Date(stripEnd).getTime(),
+          slots: timeline.map((slot, i) => ({
+            from: new Date(slot.t).getTime(),
+            to: i + 1 < timeline.length ? new Date(timeline[i + 1].t).getTime() : new Date(stripEnd).getTime(),
+            state: slot.state,
+          })),
+        }
+      : null;
+  const crossesPause = (stop: (typeof m.stops)[number]) =>
+    stop.to != null && (new Date(stop.to).getTime() - new Date(stop.from).getTime()) / 1000 - stop.seconds > 120;
+  const longestSeconds = Math.max(...m.stops.map((stop) => stop.seconds), 1);
+  const allStops = m.stops.map((stop) => ({
+    hours: `${clockOf(stop.from)} – ${stop.to ? clockOf(stop.to) : 'agora'}`,
+    name: STOP_NAME[stop.state] ?? 'parada',
+    color: (stateInfo[stop.state] ?? stateInfo.idle).color,
+    duration: span(stop.seconds),
+    seconds: stop.seconds,
+    share: stop.seconds / longestSeconds,
+    crossesPause: crossesPause(stop),
+    from: new Date(stop.from).getTime(),
+    to: stop.to ? new Date(stop.to).getTime() : null,
+  }));
+  const stopsSum = m.stops.reduce((sum, stop) => sum + stop.seconds, 0);
+
+  return {
+    boxes,
+    curve,
+    states,
+    keys,
+    schedule,
+    hours: {
+      rows: hourRows,
+      mean,
+      meanText: m.big(mean),
+      heading: hourHeading,
+      per: step >= 60 ? 'hora' : `${nf(step)} min`,
+    },
+    stops: {
+      all: allStops,
+      top: [...allStops].sort((a, b) => b.seconds - a.seconds).slice(0, 4),
+      count: m.stops.length,
+      total: span(stopsSum),
+      average: m.stops.length ? span(stopsSum / m.stops.length) : null,
+      longest: longest ? { hours: `${clockOf(longest.from)}${longest.to ? ` – ${clockOf(longest.to)}` : ''}`, duration: span(longest.seconds), crossesPause: crossesPause(longest) } : null,
+      micro: m.micro && m.micro.count ? { count: m.micro.count, total: span(m.micro.seconds) } : null,
+      recorded: m.stopsRecorded,
+      strip,
+    },
+    time: {
+      producing: m.time.producing,
+      idle: m.time.idle,
+      manual: m.time.manual,
+      share: m.time.producing + m.stopped > 0 ? pct(m.time.producing / (m.time.producing + m.stopped)) : null,
+    },
+  };
+}
+
 export function daySummary(input: DailyInput) {
   const m = model(input);
   return {
+    window: windowOf(m),
     label: m.kind === 'day' ? 'Produzido no dia' : m.offShift ? 'Produzido fora de turno' : `Produzido no ${m.shiftName}`,
     total: m.big(m.total),
     unit: m.unit.name,

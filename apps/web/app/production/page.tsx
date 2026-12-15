@@ -31,6 +31,7 @@ import { mutate, usePoll, type Device } from '../../components/data';
 import { BalanceOverlay } from '../../components/BalanceReport';
 import { dailyPages, daySummary, type StopEvent } from '../../components/DailyReport';
 import { DaySummaryView } from '../../components/DaySummaryView';
+import { DayHero, ScheduleTab, StopsTab, SummaryCards, type DayTab } from '../../components/DayWindow';
 import { rowsOf, type Adherence } from '../../components/ShiftAdherence';
 import { fileSlug, ReportOverlay } from '../../components/ReportSheets';
 import { printReport } from '../../components/printReport';
@@ -1726,6 +1727,21 @@ function DetailModal({
     () => (reportOpen && reportInput ? dailyPages(reportInput) : null),
     [reportOpen, reportInput],
   );
+  // The window's tabs: the summary first, the board as the panel draws it last.
+  const [tab, setTab] = useState<DayTab>('summary');
+  const dayTabs = useMemo(() => {
+    const win = summary?.window;
+    const list: Array<{ key: DayTab; name: string }> = [
+      { key: 'summary', name: 'Resumo' },
+      { key: 'hours', name: 'Hora a hora' },
+      { key: 'stops', name: win?.stops.count ? `Paradas · ${win.stops.count}` : 'Paradas' },
+    ];
+    if ((charts.data?.pallets.length ?? 0) > 0) list.push({ key: 'pallets', name: 'Palete a palete' });
+    if (win?.schedule) list.push({ key: 'schedule', name: 'Horários' });
+    list.push({ key: 'board', name: 'Quadro da linha' });
+    return list;
+  }, [summary, charts.data]);
+  const activeTab: DayTab = dayTabs.some((item) => item.key === tab) ? tab : 'summary';
   const reportTitle =
     shownView === 'day'
       ? `Relatório do dia ${brDate(shown.date)} · ${deviceName}`
@@ -1794,29 +1810,53 @@ function DetailModal({
         ) : (
           <>
             {summary && (
-              <DaySummaryView
+              <DayHero
                 summary={summary}
-                onPickShift={(index) => shifts[index] && setPart(shifts[index].key)}
+                label={siteName && siteName !== deviceName ? `${siteName} · ${deviceName}` : deviceName}
+                tab={activeTab}
+                onTab={setTab}
+                tabs={dayTabs}
               />
             )}
             {row.offShift && (
               <p className="shifts-help">
-                Fora de turno: o quadro abaixo mostra o dia inteiro, e os totais acima só o que foi
+                Fora de turno: o quadro da linha mostra o dia inteiro, e os totais acima só o que foi
                 produzido fora dos turnos.
               </p>
             )}
-            <ShiftBoardView
-              data={detail.data}
-              deviceId={deviceId}
-              historical
-              minuteSeries={stored?.minutes}
-              calculated={photoCalculated(
-                stored?.calculated ?? config.data?.calculated ?? [],
-                stored,
-              )}
-              calculatedSettings={stored?.calculated ?? config.data?.calculated ?? []}
-              detailWindow={photoWindow(stored)}
-            />
+            {summary && activeTab === 'summary' && (
+              <DaySummaryView
+                summary={summary}
+                onPickShift={(index) => shifts[index] && setPart(shifts[index].key)}
+              >
+                <SummaryCards summary={summary} onTab={setTab} />
+              </DaySummaryView>
+            )}
+            {summary && activeTab === 'stops' && <StopsTab summary={summary} />}
+            {summary && activeTab === 'schedule' && <ScheduleTab summary={summary} />}
+            {(activeTab === 'hours' || activeTab === 'pallets') && (
+              <div className="production-detail-charts">
+                <ShiftDetailCharts
+                  data={charts.data}
+                  focus={activeTab === 'pallets' ? 'pallets' : 'target'}
+                  calculated={stored?.calculated ?? config.data?.calculated ?? []}
+                />
+              </div>
+            )}
+            {(activeTab === 'board' || !summary) && (
+              <ShiftBoardView
+                data={detail.data}
+                deviceId={deviceId}
+                historical
+                minuteSeries={stored?.minutes}
+                calculated={photoCalculated(
+                  stored?.calculated ?? config.data?.calculated ?? [],
+                  stored,
+                )}
+                calculatedSettings={stored?.calculated ?? config.data?.calculated ?? []}
+                detailWindow={photoWindow(stored)}
+              />
+            )}
             {reportOpen && reportPages && (
               <ReportOverlay
                 pages={reportPages}
@@ -1827,14 +1867,6 @@ function DetailModal({
                 onClose={() => setReportOpen(false)}
               />
             )}
-            <div className="production-detail-charts">
-              <div className="shift-section-title">Como foi a produção</div>
-              <ShiftDetailCharts
-                data={charts.data}
-                focus="produced"
-                calculated={stored?.calculated ?? config.data?.calculated ?? []}
-              />
-            </div>
           </>
         )}
       </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type { DaySummary, SummaryPart } from './DailyReport';
 
 /*
@@ -21,44 +22,9 @@ function Said({ parts }: { parts: SummaryPart[] }) {
   );
 }
 
-export function DaySummaryView({ summary, onPickShift }: { summary: DaySummary; onPickShift?: (index: number) => void }) {
-  const { goal } = summary;
-  const meta = [
-    goal ? `Meta ${goal.target}` : 'Sem meta cadastrada',
-    summary.utilization ? `${summary.utilization} de aproveitamento` : null,
-    summary.planned ? `${summary.planned.replace(/ /g, ' ')} planejadas` : null,
-  ].filter(Boolean);
+export function DaySummaryView({ summary, onPickShift, children }: { summary: DaySummary; onPickShift?: (index: number) => void; children?: ReactNode }) {
   return (
     <section className="day-summary">
-      <div className="ds-hero">
-        <div className="ds-main">
-          <span className="ds-label">{summary.label}</span>
-          <div className="ds-total">
-            <strong>{summary.total}</strong>
-            <span>{summary.unit}</span>
-          </div>
-          {goal && (
-            <>
-              <div className={`ds-goal${goal.beat ? ' beat' : ''}`}>
-                <b>{goal.ratio} da meta</b> · {goal.diff}
-              </div>
-              <div className="ds-bar" aria-hidden="true">
-                <i style={{ width: `${goal.share * 100}%` }} />
-              </div>
-            </>
-          )}
-          <div className="ds-meta">{meta.join(' · ')}</div>
-        </div>
-        <div className="ds-figures">
-          {summary.figures.map((figure) => (
-            <div key={figure.name}>
-              <span>{figure.name}</span>
-              <b>{figure.value}</b>
-              {figure.note && <small>{figure.note}</small>}
-            </div>
-          ))}
-        </div>
-      </div>
       {summary.verdict && <Said parts={summary.verdict} />}
       {summary.products && (
         <div className="ds-products">
@@ -138,35 +104,7 @@ export function DaySummaryView({ summary, onPickShift }: { summary: DaySummary; 
           {summary.shifts.said && <Said parts={summary.shifts.said} />}
         </div>
       )}
-      {summary.stops && (
-        <details className="ds-stops">
-          <summary>
-            <span>As paradas, uma a uma</span>
-            <small>
-              {summary.stops.count} {summary.stops.count === 1 ? 'parada' : 'paradas'} · {summary.stops.total}
-            </small>
-          </summary>
-          <ul>
-            {summary.stops.rows.map((row, index) => (
-              <li key={row.hours + index}>
-                <b>{row.hours}</b>
-                <span className="ds-stop-kind">
-                  <i style={{ background: row.color }} aria-hidden="true" />
-                  {row.name}
-                </span>
-                <span className="ds-stop-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.max(row.share * 100, 1)}%`, background: row.color }} />
-                </span>
-                <b className="ds-stop-time">{row.duration}</b>
-              </li>
-            ))}
-          </ul>
-          {summary.stops.more.map((said) => (
-            <p key={said}>{said}</p>
-          ))}
-          {summary.stops.note && <p className="ds-stop-note">{summary.stops.note}</p>}
-        </details>
-      )}
+      {children}
     </section>
   );
 }
