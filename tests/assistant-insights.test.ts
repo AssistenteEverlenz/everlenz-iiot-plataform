@@ -116,12 +116,21 @@ describe('respostas analíticas do assistente', () => {
   });
 
   it('lists the stopped plants first in the status', () => {
+    // An hour ago, in plant time (UTC−3): shown as a bare clock; a day back shows the date too.
+    const hourAgo = new Date(Date.now() - 3600_000);
+    const clock = new Date(hourAgo.getTime() - 3 * 3600_000).toISOString().slice(11, 16);
     const text = composeStatus('10:30', [
       { name: 'Cerâmica A', metric: 'pallets', state: 'producing', since: null, made: 50, target: 200, projected: 210, running: true },
-      { name: 'Cerâmica B', metric: 'pallets', state: 'manual', since: '2026-12-21T12:00:00.000Z', made: 20, target: 200, projected: 90, running: true },
+      { name: 'Cerâmica B', metric: 'pallets', state: 'manual', since: hourAgo.toISOString(), made: 20, target: 200, projected: 90, running: true },
     ]);
     expect(text.indexOf('*B*')).toBeLessThan(text.indexOf('*A*'));
-    expect(text).toContain('desde 09:00');
+    if (new Date(hourAgo.getTime() - 3 * 3600_000).getUTCDate() === new Date(Date.now() - 3 * 3600_000).getUTCDate())
+      expect(text).toContain(`desde ${clock}`);
+    expect(
+      composeStatus('10:30', [
+        { name: 'Cerâmica C', metric: 'pallets', state: 'offline', since: '2026-01-05T19:26:00.000Z', made: 0, target: 200, projected: 0, running: true },
+      ]),
+    ).toContain('desde 05/01 16:26');
     expect(text).toContain('✅ bate');
     expect(text).toContain('❌ não bate');
   });

@@ -391,7 +391,17 @@ export async function answerQuestion(
       return rows.length ? [composeStatus(plantClock(now.toISOString()), rows)] : [];
     }
     const yesterday = addDays(today, -1);
-    const days = span(question.from ?? yesterday, question.to ?? question.from ?? yesterday, 31).filter((day) => day < today);
+    let days = span(question.from ?? yesterday, question.to ?? question.from ?? yesterday, 31).filter((day) => day < today);
+    // "Ontem" on a Monday is a Sunday without production: the last day that produced answers.
+    if (days.length === 1 && days[0] === yesterday)
+      for (let back = 0; back < 7; back++) {
+        const day = addDays(yesterday, -back);
+        const any = await Promise.all(machines.map((machine) => dayFigures(machine, day)));
+        if (any.some(Boolean)) {
+          days = [day];
+          break;
+        }
+      }
     const rows: RankingRow[] = [];
     for (const machine of machines) {
       const list: Array<DayFigures & { metric: string }> = [];
@@ -430,9 +440,13 @@ export async function answerQuestion(
       continue;
     }
     if (kind === 'porque') {
-      const date = question.from && question.from < today ? question.from : addDays(today, -1);
-      const facts = await gatherDay(db, tenantId, machine, date);
-      messages.push(produced(facts) ? composeWhy(facts) : composeNoDay(machine.name, date));
+      const yesterday = addDays(today, -1);
+      const date = question.from && question.from < today ? question.from : yesterday;
+      let facts = await gatherDay(db, tenantId, machine, date);
+      // "Ontem" without production (a Sunday): the last day that produced, up to a week back.
+      for (let back = 1; date === yesterday && !(produced(facts) && facts.made > 0) && back < 7; back++)
+        facts = await gatherDay(db, tenantId, machine, addDays(yesterday, -back));
+      messages.push(produced(facts) && facts.made > 0 ? composeWhy(facts) : composeNoDay(machine.name, date));
       continue;
     }
     if (kind === 'perdas' || kind === 'turnos' || kind === 'horas') {

@@ -119,7 +119,7 @@ export function composeLosses(name: string, from: string, to: string, facts: Day
   lines.push('*RESUMO*', '');
   lines.push(`> ⏱️ *${duration(stopped)}* parada em ${facts.length} dia${facts.length === 1 ? '' : 's'} · ${duration(stopped / facts.length)} por dia`);
   if (lost >= 1)
-    lines.push(`> 📉 ≈ *${num(lost, d)} ${units.unit}* deixaram de ser feitos (${pct(lost / (made + lost))} do possível)`);
+    lines.push(`> 📉 ≈ *${num(lost, d)} ${units.unit}* deixaram de sair (${pct(lost / (made + lost))} do possível)`);
   lines.push(`> 🔢 ${stops} parada${stops === 1 ? '' : 's'} de 3 min ou mais · ${micro} microparada${micro === 1 ? '' : 's'}`);
 
   const reasons = (['idle', 'manual', 'offline'] as const).map((key) => [key, sum(facts, (f) => f.reasons[key])] as const);
@@ -394,11 +394,14 @@ export function composeStatus(clock: string, rows: StatusRow[]) {
   for (const row of [...rows].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))) {
     const units = unitOf(row.metric);
     const d = units.decimals;
-    const since = row.since ? ` desde ${new Date(new Date(row.since).getTime() - 3 * 3600_000).toISOString().slice(11, 16)}` : '';
+    // A plant silent since another day shows the day too, or "desde 16:26" reads as today.
+    const local = row.since ? new Date(new Date(row.since).getTime() - 3 * 3600_000).toISOString() : '';
+    const sameDay = local.slice(0, 10) === new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    const since = local ? ` desde ${sameDay ? '' : `${local.slice(8, 10)}/${local.slice(5, 7)} `}${local.slice(11, 16)}` : '';
     lines.push(`${STATE_DOT[row.state] ?? '⚪'} *${short(row.name)}* · ${STATE_NOW[row.state] ?? 'sem leitura'}${row.state === 'producing' ? '' : since}`);
     const share = row.target ? row.made / row.target : null;
     let detail = `     ↳ ${num(row.made, d)} ${units.unit} hoje${share == null ? '' : ` · ${pct(share)} da meta`}`;
-    if (row.running && row.target && row.projected != null)
+    if (row.running && row.target && row.projected != null && row.state !== 'offline')
       detail += row.projected >= row.target ? ' · ✅ bate' : ' · ❌ não bate no ritmo';
     lines.push(detail);
   }
