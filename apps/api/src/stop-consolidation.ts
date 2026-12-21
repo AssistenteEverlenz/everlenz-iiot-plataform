@@ -33,7 +33,17 @@ export interface MergedStop<T extends StopPart> {
   covered: Array<{ start: Date; end: Date }>;
 }
 
-export function mergeStops<T extends StopPart>(parts: T[], gapMs = MERGE_GAP_MS): Array<MergedStop<T>> {
+/**
+ * `weigh` measures how much of a stretch counts when choosing the reason: by default its wall
+ * time; callers pass the productive time of the shifts, or a stop that ran into the night (an HMI
+ * off from 15:51 to 02:02) outweighs four hours of the line idle inside the shift and labels them
+ * all "sem comunicação".
+ */
+export function mergeStops<T extends StopPart>(
+  parts: T[],
+  gapMs = MERGE_GAP_MS,
+  weigh: (start: Date, end: Date) => number = (start, end) => end.getTime() - start.getTime(),
+): Array<MergedStop<T>> {
   const sorted = [...parts]
     .filter((part) => part.end.getTime() > part.start.getTime())
     .sort((a, b) => a.start.getTime() - b.start.getTime());
@@ -43,7 +53,7 @@ export function mergeStops<T extends StopPart>(parts: T[], gapMs = MERGE_GAP_MS)
     if (last && part.start.getTime() <= last.end.getTime() + gapMs) {
       // Only the part of it not already counted adds time.
       const from = Math.max(part.start.getTime(), last.end.getTime());
-      const added = Math.max(0, part.end.getTime() - from);
+      const added = from < part.end.getTime() ? weigh(new Date(from), part.end) : 0;
       last.byState.set(part.state, (last.byState.get(part.state) ?? 0) + added);
       if (part.start.getTime() > last.end.getTime())
         last.covered.push({ start: part.start, end: part.end });
@@ -58,7 +68,7 @@ export function mergeStops<T extends StopPart>(parts: T[], gapMs = MERGE_GAP_MS)
       state: part.state,
       parts: [part],
       covered: [{ start: part.start, end: part.end }],
-      byState: new Map([[part.state, part.end.getTime() - part.start.getTime()]]),
+      byState: new Map([[part.state, weigh(part.start, part.end)]]),
     });
   }
   return merged.map(({ byState, ...stop }) => ({

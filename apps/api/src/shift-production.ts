@@ -30,7 +30,7 @@ import {
   utilizationFrom,
 } from '../../web/components/utilizationFormula.js';
 import { recordAudit } from './audit.js';
-import { MINIMUM_SECONDS, mergeStops } from './stop-consolidation.js';
+import { MERGE_GAP_MS, MINIMUM_SECONDS, mergeStops } from './stop-consolidation.js';
 import { loadAdherence } from './shift-adherence.js';
 import {
   chartSpanOf,
@@ -2888,7 +2888,9 @@ export function registerShiftProductionRoutes(app: FastifyInstance, db: Database
         .map((part) =>
           describe(part.start, part.end, part.open, part.state, part.product, true, productiveSecondsIn(pauses, part.start, part.end)),
         ),
-      ...mergeStops(parts.filter((part) => !part.planned)).map((stop) =>
+      ...mergeStops(parts.filter((part) => !part.planned), MERGE_GAP_MS, (from, to) =>
+        productiveSecondsIn(productive, from, to),
+      ).map((stop) =>
         describe(
           stop.start,
           stop.end,

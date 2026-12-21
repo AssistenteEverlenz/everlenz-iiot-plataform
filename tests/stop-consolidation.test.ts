@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { mergeStops } from '../apps/api/src/stop-consolidation.js';
+import { MERGE_GAP_MS, mergeStops } from '../apps/api/src/stop-consolidation.js';
 
 /** Stops as the ceramist counts them (apps/api/src/stop-consolidation.ts). */
 const at = (clock: string) => new Date(`2026-10-09T${clock}:00-03:00`);
 const part = (from: string, to: string, state: string) => ({ start: at(from), end: at(to), state });
 
 describe('consolidação das paradas', () => {
+  it('names the stop by the reason that took most of the shift, not of the night', () => {
+    // Campo Forte, 17/12: idle 11:47–15:38 with the HMI talking, then off from 15:51 to 02:02.
+    // By the clock the night wins; inside the shift (until 17:30) the line was idle.
+    const parts = [part('11:47', '15:38', 'idle'), part('15:38', '23:59', 'offline')];
+    expect(mergeStops(parts)[0].state).toBe('offline');
+    const shiftEnd = at('17:30').getTime();
+    const inShift = (from: Date, to: Date) => Math.max(0, Math.min(to.getTime(), shiftEnd) - from.getTime());
+    expect(mergeStops(parts, MERGE_GAP_MS, inShift)[0].state).toBe('idle');
+  });
+
   it('joins the rows of the end-of-day shutdown into one stop, with the reason that took longest', () => {
     // Campo Forte, 09/10: idle, manual, offline, manual, manual, never producing in between.
     const merged = mergeStops([

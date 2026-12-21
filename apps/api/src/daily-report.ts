@@ -2,7 +2,7 @@ import type { Database } from '@iiot/database';
 import { addDays, plantInstant, productiveSecondsIn, productiveWindows } from '@iiot/shared';
 import { utilizationFrom } from '../../web/components/utilizationFormula.js';
 import { productionDetailData, loadConfig, loadShiftsFor } from './shift-production.js';
-import { MINIMUM_SECONDS, mergeStops } from './stop-consolidation.js';
+import { MERGE_GAP_MS, MINIMUM_SECONDS, mergeStops } from './stop-consolidation.js';
 
 /**
  * The daily summary sent on WhatsApp, as text.
@@ -165,6 +165,8 @@ export async function gatherDay(
       end: row.ended_at ? new Date(row.ended_at) : new Date(Math.min(Date.now(), end.getTime())),
       state: row.state,
     })),
+    MERGE_GAP_MS,
+    (from, to) => productiveSecondsIn(windows, from, to),
   )
     .map((stop) => ({
       start: new Date(Math.max(stop.start.getTime(), start.getTime())),
