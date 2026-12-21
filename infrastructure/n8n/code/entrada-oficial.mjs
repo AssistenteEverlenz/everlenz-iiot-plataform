@@ -6,8 +6,9 @@
 // Avisos de status (enviada, entregue, lida) não trazem mensagem e são ignorados.
 //
 // ENTRADA: os json dos itens do gatilho.
-// SAÍDA:   a primeira mensagem de texto, no formato do resto do fluxo:
-//          [{ jid: '5547...@s.whatsapp.net', phone: '5547...', text, messageId }] ou [].
+// SAÍDA:   a primeira mensagem de texto ou de voz, no formato do resto do fluxo:
+//          [{ jid: '5547...@s.whatsapp.net', phone: '5547...', text, messageId }] ou [];
+//          um áudio vem com text '' e audioId, para o fluxo baixar e transcrever.
 // O jid mantém o formato da Evolution para a plataforma (inbound, collect, memória) não mudar.
 
 export function entradaOficial(itens) {
@@ -29,14 +30,17 @@ export function entradaOficial(itens) {
         const i = m.interactive || {};
         text = (i.button_reply && (i.button_reply.id || i.button_reply.title)) || (i.list_reply && i.list_reply.id) || '';
       } else if (m.type === 'image') text = (m.image && m.image.caption) || '';
+      // Voice message: the flow downloads and transcribes it by this id.
+      const audioId = m.type === 'audio' ? String((m.audio && m.audio.id) || '') : '';
       text = String(text).trim();
       // "Ver resumo" traz o dia do resumo: vira a pergunta desse dia, que a plataforma responde
       // no layout do resumo diário.
       const resumo = /^resumo:(\d{4}-\d{2}-\d{2})$/.exec(text);
       if (resumo) text = `Como foi a produção do dia ${resumo[1]}?`;
       const phone = String(m.from || '').replace(/\D/g, '');
-      if (!phone || !text) continue;
-      return [{ jid: `${phone}@s.whatsapp.net`, phone, text, messageId: m.id || null }];
+      if (!phone || (!text && !audioId)) continue;
+      const lida = { jid: `${phone}@s.whatsapp.net`, phone, text, messageId: m.id || null };
+      return [audioId ? { ...lida, audioId } : lida];
     }
   }
   return [];

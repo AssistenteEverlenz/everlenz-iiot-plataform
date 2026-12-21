@@ -62,6 +62,13 @@ describe('entrada pela API oficial', () => {
     expect(entradaOficial([texto('554791457639', '   ')])).toEqual([]);
   });
 
+  it('passes a voice message on with its media id, to be transcribed', () => {
+    const audio = { messages: [{ from: '5547999015533', id: 'w3', type: 'audio', audio: { id: 'MEDIA1', mime_type: 'audio/ogg; codecs=opus', voice: true } }] };
+    expect(entradaOficial([audio])).toEqual([
+      { jid: '5547999015533@s.whatsapp.net', phone: '5547999015533', text: '', messageId: 'w3', audioId: 'MEDIA1' },
+    ]);
+  });
+
   it('turns the summary button into the question for that day', () => {
     const botao = { messages: [{ from: '5547999015533', id: 'w2', type: 'button', button: { payload: 'resumo:2026-11-21', text: 'Ver resumo' } }] };
     expect(entradaOficial([botao])[0].text).toBe('Como foi a produção do dia 2026-11-21?');

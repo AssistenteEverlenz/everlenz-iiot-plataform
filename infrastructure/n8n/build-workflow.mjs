@@ -403,7 +403,7 @@ const FLUXO =
  * the code that turns its payload into { jid, phone, text, messageId }, the send node and the
  * credentials of the n8n it is imported into.
  */
-function orquestrador({ file, nota, entry, config, normalizaEntrada, send, openai, postgres }) {
+function orquestrador({ file, nota, entry, config, normalizaEntrada, send, openai, postgres, preparo }) {
   const OPENAI = openai;
   const POSTGRES = postgres;
   const sendText = send;
@@ -417,6 +417,7 @@ function orquestrador({ file, nota, entry, config, normalizaEntrada, send, opena
       color: 5,
     }),
     entry,
+    ...(preparo ? preparo.nodes : []),
     node('Configuração', 'n8n-nodes-base.set', 3.4, [200, 100], set(config)),
     node('Normaliza entrada', 'n8n-nodes-base.code', 2, [400, 100], {
       mode: 'runOnceForAllItems',
@@ -568,7 +569,8 @@ function orquestrador({ file, nota, entry, config, normalizaEntrada, send, opena
   ],
   connections: {
     'Mensagem recebida': { main: [[to('Configuração')]] },
-    Configuração: { main: [[to('Normaliza entrada')]] },
+    Configuração: { main: [[to(preparo ? preparo.primeiro : 'Normaliza entrada')]] },
+    ...(preparo ? preparo.connections : {}),
     'Normaliza entrada': { main: [[to('É /reset?')]] },
     'É /reset?': { main: [[to('Limpa memória')], [to('Registra entrada')]] },
     'Limpa memória': { main: [[to('Avisa reset')]] },
@@ -635,11 +637,12 @@ const OFICIAL_CONFIG = [
   ['TEMPLATE_RESUMO', 'resumo_producao_pronto'],
   ['TEMPLATE_IDIOMA', 'pt_BR'],
 ];
+// The credentials of the Everlenz n8n (app-auto), so an import there needs no picking.
 const OFICIAL = {
-  whatsapp: { whatsAppApi: { id: '', name: 'WhatsApp IIoT' } },
-  trigger: { whatsAppTriggerApi: { id: '', name: 'WhatsApp OAuth IIoT' } },
-  openai: { openAiApi: { id: '', name: 'OpenAI Everlenz' } },
-  postgres: { postgres: { id: '', name: 'Postgres Everlenz' } },
+  whatsapp: { whatsAppApi: { id: 'FCuUVaVCfOb6o4cc', name: 'WhatsApp IIot' } },
+  trigger: { whatsAppTriggerApi: { id: 'F7YafLKyVm7nD42T', name: 'WhatsApp OAuth IIot' } },
+  openai: { openAiApi: { id: 'x3tAZUAkoXmIm0o6', name: 'OpenAi account' } },
+  postgres: { postgres: { id: 'ASeXSFAwl52GhdnX', name: 'Postgres Supabase' } },
 };
 const graph = (path) => `={{ ${cfg('WHATSAPP_GRAPH')} }}/{{ ${cfg('WHATSAPP_NUMERO_ID')} }}/${path}`;
 /** The "WhatsApp IIoT" credential signs the call: no token inside the flow. */
@@ -852,9 +855,91 @@ orquestrador({
     { webhookId: randomUUID(), credentials: OFICIAL.trigger },
   ),
   config: OFICIAL_CONFIG,
-  normalizaEntrada: `${embed('entrada-oficial.mjs')}
+  // A voice message becomes text before anything else: the rest of the flow reads only
+  // 'Normaliza entrada', so it answers an audio exactly as it answers the same words typed.
+  preparo: {
+    primeiro: 'Lê mensagem',
+    nodes: [
+      node('Lê mensagem', 'n8n-nodes-base.code', 2, [400, -260], {
+        mode: 'runOnceForAllItems',
+        jsCode: `${embed('entrada-oficial.mjs')}
 // The trigger by name: $input here is the Configuração node's output.
 return entradaOficial($('Mensagem recebida').all().map((item) => item.json)).map((json) => ({ json }));`,
+      }),
+      node('É áudio?', 'n8n-nodes-base.if', 2.2, [600, -260], ifEquals("={{ $json.audioId ? 'sim' : 'não' }}", 'sim')),
+      // The media id gives a URL valid for 5 minutes, read with the same token.
+      node(
+        'Endereço do áudio',
+        'n8n-nodes-base.httpRequest',
+        4.2,
+        [820, -400],
+        { url: `={{ ${cfg('WHATSAPP_GRAPH')} }}/{{ $json.audioId }}`, ...graphAuth, options: {} },
+        { credentials: OFICIAL.whatsapp, onError: 'continueRegularOutput' },
+      ),
+      node(
+        'Baixa áudio',
+        'n8n-nodes-base.httpRequest',
+        4.2,
+        [1040, -400],
+        {
+          url: '={{ $json.url }}',
+          ...graphAuth,
+          options: { response: { response: { responseFormat: 'file', outputPropertyName: 'data' } } },
+        },
+        { credentials: OFICIAL.whatsapp, onError: 'continueRegularOutput' },
+      ),
+      // Whisper reads the format from the file name; WhatsApp voice notes are Ogg/Opus.
+      node('Nomeia áudio', 'n8n-nodes-base.code', 2, [1260, -400], {
+        mode: 'runOnceForAllItems',
+        jsCode: `const item = $input.first();
+if (item.binary && item.binary.data) {
+  item.binary.data.fileName = 'audio.ogg';
+  item.binary.data.mimeType = 'audio/ogg';
+}
+return [item];`,
+      }),
+      node(
+        'Transcreve áudio',
+        'n8n-nodes-base.httpRequest',
+        4.2,
+        [1480, -400],
+        {
+          method: 'POST',
+          url: 'https://api.openai.com/v1/audio/transcriptions',
+          authentication: 'predefinedCredentialType',
+          nodeCredentialType: 'openAiApi',
+          sendBody: true,
+          contentType: 'multipart-form-data',
+          bodyParameters: {
+            parameters: [
+              { name: 'model', value: 'whisper-1' },
+              { name: 'language', value: 'pt' },
+              { parameterType: 'formBinaryData', name: 'file', inputDataFieldName: 'data' },
+            ],
+          },
+          options: { timeout: 120000 },
+        },
+        { credentials: OFICIAL.openai, onError: 'continueRegularOutput' },
+      ),
+    ],
+    connections: {
+      'Lê mensagem': { main: [[to('É áudio?')]] },
+      'É áudio?': { main: [[to('Endereço do áudio')], [to('Normaliza entrada')]] },
+      'Endereço do áudio': { main: [[to('Baixa áudio')]] },
+      'Baixa áudio': { main: [[to('Nomeia áudio')]] },
+      'Nomeia áudio': { main: [[to('Transcreve áudio')]] },
+      'Transcreve áudio': { main: [[to('Normaliza entrada')]] },
+    },
+  },
+  // What the rest of the flow reads: the typed text, or what the audio said.
+  normalizaEntrada: `const m = $('Lê mensagem').first().json;
+let text = m.text;
+if (m.audioId) {
+  text = String($input.first().json.text || '').trim();
+  // Nothing understood (silence, noise, a failed download): the assistant asks to repeat.
+  if (!text) text = 'Mandei um áudio, mas não deu para entender o que eu disse.';
+}
+return [{ json: { jid: m.jid, phone: m.phone, text, messageId: m.messageId, audio: Boolean(m.audioId) } }];`,
   send: sendOficial,
   openai: OFICIAL.openai,
   postgres: OFICIAL.postgres,
