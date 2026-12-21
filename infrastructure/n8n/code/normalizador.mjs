@@ -6,10 +6,12 @@
 // que a plataforma consegue responder. Sem rede e sem LLM: testável (tests/n8n-code.test.ts).
 //
 // ENTRADA: { saida: { messages, dados }, hoje: 'AAAA-MM-DD' }
-// SAÍDA:   { acao: 'agora' | 'producao' | 'paradas' | 'conversa', instrucao,
+// SAÍDA:   { acao: 'agora' | 'producao' | 'paradas' | 'analise' | 'menu' | 'conversa', instrucao,
 //            consulta: { kind, from, to, dates, device } }
 // kind é o que a plataforma responde (/api/n8n/whatsapp/answer): agora, dia, paradas, periodo,
-// comparativo. A resposta já vem escrita pela plataforma, no layout do resumo diário.
+// comparativo, e as análises mes, perdas, porque, tendencia, turnos, horas, ranking, status.
+// A resposta já vem escrita pela plataforma, no layout do resumo diário. "menu" manda a lista de
+// perguntas (menu.mjs); onde não há lista (Evolution), a instrução vai para a mensageira.
 
 export function normalizar({ saida, hoje }) {
   const dados = (saida && saida.dados) || {};
@@ -53,10 +55,50 @@ export function normalizar({ saida, hoje }) {
   const device = texto(dados.equipamento);
   const conversa = (instrucao) => ({ acao: 'conversa', instrucao, consulta: null });
 
-  // O roteador pediu para conversar (cumprimento, dúvida, dado faltando): segue a instrução dele.
+  const tipo = semAcento(dados.tipo_consulta);
+  const analise = (kind, extra = {}) => ({ acao: 'analise', instrucao: '', consulta: { dates: '', device, ...extra, kind } });
+
+  // Cumprimento, "menu", "ajuda", "o que você faz": a lista do que dá para perguntar.
+  if (tipo === 'menu') return { acao: 'menu', instrucao: MENU_FALADO, consulta: null };
+
+  // O roteador pediu para conversar (agradecimento, dado faltando): segue a instrução dele.
   if (messages) return conversa(messages);
 
-  const tipo = semAcento(dados.tipo_consulta);
+  if (tipo === 'status') return analise('status');
+  if (tipo === 'tendencia') return analise('tendencia');
+
+  if (tipo === 'mes') {
+    const dia = data(dados.data) || hoje;
+    const mes = (valida(dia) && dia <= hoje ? dia : hoje).slice(0, 7);
+    return analise('mes', { from: `${mes}-01` });
+  }
+
+  if (tipo === 'porque') {
+    const dia = data(dados.data) || somaDias(hoje, -1);
+    if (!valida(dia) || dia > hoje) return conversa('Pergunte, com leveza, de qual dia a pessoa quer entender o resultado.');
+    // O dia em andamento ainda não tem porquê: a foto de agora já traz a média ao lado.
+    if (dia === hoje) return { acao: 'agora', instrucao: '', consulta: { device, kind: 'agora' } };
+    return analise('porque', { from: dia, to: dia });
+  }
+
+  if (tipo === 'perdas' || tipo === 'turnos' || tipo === 'horas' || tipo === 'ranking') {
+    const ontem = somaDias(hoje, -1);
+    const recua = tipo === 'perdas' ? 6 : tipo === 'ranking' ? 0 : 13;
+    let fim = data(dados.fim) || data(dados.data) || ontem;
+    let inicio = data(dados.inicio) || data(dados.data) || somaDias(fim, -recua);
+    if (!valida(inicio) || !valida(fim)) return conversa('Pergunte, com leveza, de qual período a pessoa quer a análise.');
+    if (inicio > fim) [inicio, fim] = [fim, inicio];
+    if (fim > hoje) fim = hoje;
+    // Só hoje: as perdas de hoje são as paradas de hoje.
+    if (inicio === hoje && tipo === 'perdas')
+      return { acao: 'paradas', instrucao: '', consulta: { from: hoje, to: hoje, dates: '', device, tipo: 'paradas', kind: 'paradas' } };
+    // Os dias fechados contam; hoje ainda está em andamento.
+    if (fim === hoje && inicio < hoje) fim = ontem;
+    if (inicio === hoje) [inicio, fim] = [ontem, ontem];
+    // Até 31 dias: a plataforma lê cada dia inteiro.
+    if (somaDias(inicio, 30) < fim) inicio = somaDias(fim, -30);
+    return analise(tipo, { from: inicio, to: fim });
+  }
   if (tipo === 'agora') return { acao: 'agora', instrucao: '', consulta: { device, kind: 'agora' } };
 
   if (tipo === 'paradas') {
@@ -99,7 +141,11 @@ export function normalizar({ saida, hoje }) {
     };
   }
 
-  return conversa(
-    'Diga com simpatia que por aqui dá para perguntar a produção de agora, de um dia, de um período, comparar dias ou ver as paradas, e dê um exemplo curto de cada.',
-  );
+  return { acao: 'menu', instrucao: MENU_FALADO, consulta: null };
 }
+
+const MENU_FALADO =
+  'Cumprimente pelo primeiro nome e diga em poucas linhas o que dá para perguntar: produção de agora, ' +
+  'de um dia, da semana, como fecha o mês, onde perdeu produção, por que um dia rendeu diferente, ' +
+  'tendência semana a semana, comparar turnos, melhores horários, as paradas e, com mais de uma ' +
+  'cerâmica, o ranking. Diga que pode escrever ou mandar áudio e que "menu" mostra isto de novo.';

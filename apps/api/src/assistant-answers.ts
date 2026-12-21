@@ -2,6 +2,19 @@ import type { Database } from '@iiot/database';
 import { addDays, plantDate } from '@iiot/shared';
 import { buildBriefing } from './briefing.js';
 import { composeDay, fmt, FRAME, gatherDay, panelLink, RULE, type DayFacts } from './daily-report.js';
+import {
+  composeHours,
+  composeLosses,
+  composeMonth,
+  composeRanking,
+  composeShifts,
+  composeStatus,
+  composeTrend,
+  composeWhy,
+  lastDayOfMonth,
+  type RankingRow,
+  type StatusRow,
+} from './assistant-insights.js';
 
 /**
  * The WhatsApp assistant's answers, written by the platform in the daily summary's layout: a
@@ -14,6 +27,9 @@ import { composeDay, fmt, FRAME, gatherDay, panelLink, RULE, type DayFacts } fro
  *   paradas      a day's stops, by reason and one by one;
  *   periodo      a range of days, day by day (week by week past 16 days);
  *   comparativo  two to seven days side by side.
+ *
+ * And the analytic ones of assistant-insights.ts: mes, perdas, porque, tendencia, turnos, horas,
+ * ranking and status (the last two over all the person's plants, in one message).
  *
  * One message per machine, at most four. Lines measured for a 360 px bubble, like the summary.
  */
@@ -294,7 +310,20 @@ export function composeNoDay(name: string, date: string) {
 }
 
 export interface Question {
-  kind: 'agora' | 'dia' | 'paradas' | 'periodo' | 'comparativo';
+  kind:
+    | 'agora'
+    | 'dia'
+    | 'paradas'
+    | 'periodo'
+    | 'comparativo'
+    | 'mes'
+    | 'perdas'
+    | 'porque'
+    | 'tendencia'
+    | 'turnos'
+    | 'horas'
+    | 'ranking'
+    | 'status';
   from?: string;
   to?: string;
   dates?: string;
@@ -308,6 +337,7 @@ interface Machine {
 }
 
 const produced = (f: DayFacts | null): f is DayFacts => f != null && (f.made > 0 || f.stoppedSeconds > 0);
+const monday = (date: string) => addDays(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
 
 /** The messages that answer a question about the given machines (already chosen for the person). */
 export async function answerQuestion(
@@ -322,7 +352,105 @@ export async function answerQuestion(
   const today = plantDate(now);
   const messages: string[] = [];
   const kind = question.kind === 'dia' && (question.from ?? today) >= today ? 'agora' : question.kind;
+  /** The days of [from, to], capped at today and at `max` days (the latest ones). */
+  const span = (from: string, to: string, max: number) => {
+    const end = to > today ? today : to;
+    const list: string[] = [];
+    for (let day = from; day <= end; day = addDays(day, 1)) list.push(day);
+    return list.slice(-max);
+  };
+  /** Closed days with production, one gatherDay at a time so the database is not flooded. */
+  const closedDays = async (machine: Machine, days: string[]) => {
+    const facts: DayFacts[] = [];
+    for (const day of days) {
+      if (day >= today) continue;
+      const f = await gatherDay(db, tenantId, machine, day).catch(() => null);
+      if (produced(f) && f.made > 0) facts.push(f);
+    }
+    return facts;
+  };
+
+  // Every plant of the person in one message.
+  if (kind === 'status' || kind === 'ranking') {
+    if (kind === 'status') {
+      const rows: StatusRow[] = [];
+      for (const machine of machines) {
+        const briefing = await buildBriefing(db, { tenantId, id: null }, machine.id, now).catch(() => null);
+        if (!briefing?.configured) continue;
+        rows.push({
+          name: machine.name,
+          metric: briefing.metric,
+          state: briefing.state.state,
+          since: briefing.state.since,
+          made: briefing.made,
+          target: briefing.target?.value ?? null,
+          projected: briefing.target?.projected ?? null,
+          running: briefing.shiftStatus === 'running',
+        });
+      }
+      return rows.length ? [composeStatus(plantClock(now.toISOString()), rows)] : [];
+    }
+    const yesterday = addDays(today, -1);
+    const days = span(question.from ?? yesterday, question.to ?? question.from ?? yesterday, 31).filter((day) => day < today);
+    const rows: RankingRow[] = [];
+    for (const machine of machines) {
+      const list: Array<DayFigures & { metric: string }> = [];
+      for (const day of days) {
+        const figures = await dayFigures(machine, day);
+        if (figures) list.push(figures);
+      }
+      const utilizations = list.map((day) => day.utilization).filter((value): value is number => value != null);
+      rows.push({
+        name: machine.name,
+        metric: list[0]?.metric ?? 'pallets',
+        made: list.reduce((total, day) => total + day.made, 0),
+        target: list.reduce((total, day) => total + (day.target ?? 0), 0),
+        days: list.length,
+        utilization: utilizations.length ? Math.round(utilizations.reduce((a, b) => a + b, 0) / utilizations.length) : null,
+        stoppedMinutes: list.reduce((total, day) => total + day.stoppedMinutes, 0),
+      });
+    }
+    return [composeRanking(days[0] ?? yesterday, days.at(-1) ?? yesterday, rows)];
+  }
+
   for (const machine of machines.slice(0, MAX_MESSAGES)) {
+    if (kind === 'mes' || kind === 'tendencia') {
+      const month = (question.from ?? today).slice(0, 7);
+      const days =
+        kind === 'mes'
+          ? span(`${month}-01`, lastDayOfMonth(month), 31)
+          : span(addDays(monday(today), -28), today, 35);
+      const figures: Array<DayFigures & { metric: string }> = [];
+      for (const day of days) {
+        const f = await dayFigures(machine, day);
+        if (f) figures.push(f);
+      }
+      const metric = figures[0]?.metric ?? 'pallets';
+      messages.push(kind === 'mes' ? composeMonth(machine.name, metric, month, figures, today) : composeTrend(machine.name, metric, figures, today));
+      continue;
+    }
+    if (kind === 'porque') {
+      const date = question.from && question.from < today ? question.from : addDays(today, -1);
+      const facts = await gatherDay(db, tenantId, machine, date);
+      messages.push(produced(facts) ? composeWhy(facts) : composeNoDay(machine.name, date));
+      continue;
+    }
+    if (kind === 'perdas' || kind === 'turnos' || kind === 'horas') {
+      const yesterday = addDays(today, -1);
+      const back = kind === 'perdas' ? 6 : 13;
+      const days = span(question.from ?? addDays(yesterday, -back), question.to ?? yesterday, 31);
+      const facts = await closedDays(machine, days);
+      const from = days[0] ?? yesterday;
+      const to = days.filter((day) => day < today).at(-1) ?? yesterday;
+      messages.push(
+        kind === 'perdas'
+          ? composeLosses(machine.name, from, to, facts)
+          : kind === 'turnos'
+            ? composeShifts(machine.name, from, to, facts)
+            : composeHours(machine.name, from, to, facts),
+      );
+      continue;
+    }
     if (kind === 'agora') {
       const briefing = await buildBriefing(db, { tenantId, id: null }, machine.id, now);
       if (!briefing.configured) continue;

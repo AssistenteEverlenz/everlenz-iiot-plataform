@@ -270,7 +270,7 @@ export function registerWhatsappAssistantRoutes(app: FastifyInstance, db: Databa
     if (!n8nAllowed(req, reply)) return;
     const query = phoneQuery
       .extend({
-        kind: z.enum(['agora', 'dia', 'paradas', 'periodo', 'comparativo']),
+        kind: z.enum(['agora', 'dia', 'paradas', 'periodo', 'comparativo', 'mes', 'perdas', 'porque', 'tendencia', 'turnos', 'horas', 'ranking', 'status']),
         from: z.iso.date().optional(),
         to: z.iso.date().optional(),
         dates: z.string().max(400).optional(),
@@ -290,7 +290,9 @@ export function registerWhatsappAssistantRoutes(app: FastifyInstance, db: Databa
         })
       : [composeNotFound(query.device ?? '', all.map((device) => device.name))];
     // The shape the Mensageira gives, so n8n sends both the same way.
-    return { output: { messages: texts.map((text) => ({ messages: text })) } };
+    // Nothing to say (no machine with a reading yet) still gets an answer, never silence.
+    const said = texts.length ? texts : ['⏳ Ainda não tenho leitura das suas máquinas para responder isso. Tente de novo em alguns minutos.'];
+    return { output: { messages: said.map((text) => ({ messages: text })) } };
   });
 
   // The machine at this moment: state, the day so far, the target and where it is heading.

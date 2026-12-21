@@ -11,6 +11,24 @@
 //          um áudio vem com text '' e audioId, para o fluxo baixar e transcrever.
 // O jid mantém o formato da Evolution para a plataforma (inbound, collect, memória) não mudar.
 
+// O toque numa linha do menu (menu.mjs) volta como "q:<x>": vira a pergunta escrita, que o
+// roteador entende como se a pessoa tivesse digitado.
+export const PERGUNTAS_DO_MENU = {
+  agora: 'Como está a produção agora?',
+  status: 'Como estão todas as minhas cerâmicas agora?',
+  ontem: 'Como foi a produção de ontem?',
+  semana: 'Qual o resumo da produção desta semana?',
+  mes: 'Como vai fechar o mês?',
+  perdas: 'Onde perdi produção nos últimos 7 dias?',
+  porque: 'Por que a produção de ontem ficou diferente da média?',
+  tendencia: 'A produção está melhorando ou piorando nas últimas semanas?',
+  turnos: 'Compara os turnos das últimas duas semanas',
+  horas: 'Quais são os melhores e os piores horários de produção?',
+  paradas: 'Quais foram as paradas de hoje?',
+  ranking: 'Qual cerâmica foi melhor ontem?',
+  menu: 'menu',
+};
+
 export function entradaOficial(itens) {
   const valores = [];
   for (const item of itens || []) {
@@ -37,6 +55,8 @@ export function entradaOficial(itens) {
       // no layout do resumo diário.
       const resumo = /^resumo:(\d{4}-\d{2}-\d{2})$/.exec(text);
       if (resumo) text = `Como foi a produção do dia ${resumo[1]}?`;
+      const menu = /^q:(\w+)$/.exec(text);
+      if (menu) text = PERGUNTAS_DO_MENU[menu[1]] || 'menu';
       const phone = String(m.from || '').replace(/\D/g, '');
       if (!phone || (!text && !audioId)) continue;
       const lida = { jid: `${phone}@s.whatsapp.net`, phone, text, messageId: m.id || null };

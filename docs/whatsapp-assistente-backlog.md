@@ -10,16 +10,25 @@ Número oficial +55 47 9189-3069 (API oficial da Meta), fluxos no n8n da Everlen
 - Perguntas: produção de agora, de um dia, de um período (até 62 dias), comparação entre dias e
   paradas de um dia. A resposta é escrita pela plataforma, no layout do resumo diário.
 - Mensagem de voz: transcrita (whisper-1) e respondida como se fosse texto (2026-12-21).
+- Menu (2026-12-21): "oi", "menu", "ajuda" ou qualquer coisa que não seja consulta mandam uma
+  lista interativa com 10 perguntas (`code/menu.mjs`). O toque volta como `q:<x>` e vira a
+  pergunta escrita. Quem tem mais de uma cerâmica vê "Todas agora" e "Ranking". Na Evolution, a
+  mensageira descreve o menu em texto.
+- Análises (2026-12-21, `apps/api/src/assistant-insights.ts`): como fecha o mês (projeção e
+  quanto falta por dia), onde perdi produção (motivos, maiores paradas, microparadas), por que um
+  dia variou (efeito das paradas contra o do ritmo), tendência semana a semana, turnos, melhores e
+  piores horários, ranking entre cerâmicas e todas agora (visão do dono). Períodos de até 31 dias,
+  só com dias fechados.
 
 ## Escolhidos para fazer (2026-12-21)
 
 1. **Fechamento por turno** — quando o turno fecha ("Fecha após", 057): produção do turno, paradas,
    horário real de início, pausas e fim contra o cadastrado (aderência, 050).
-2. **Menu com botões** — lista interativa com "Agora", "Ontem", "Paradas de hoje", "Semana",
+2. ~~**Menu com botões**~~ feito (lista interativa, ver acima) — lista interativa com "Agora", "Ontem", "Paradas de hoje", "Semana",
    "Gráfico". Só dentro da janela de 24 h (mensagem interativa não é template).
 3. **Avisos de manutenção** — desgaste da extrusora (`wear.ts`, 032/033): perda de rendimento da
    boquilha na semana. Semanal, para não virar ruído.
-4. **Visão do dono** — só para usuários com **mais de uma cerâmica**: uma mensagem consolidada com
+4. **Visão do dono** — sob demanda já existe ("Todas agora" e "Ranking"); falta o envio diário — só para usuários com **mais de uma cerâmica**: uma mensagem consolidada com
    todas as plantas, ranking e destaque da pior do dia, no lugar de uma mensagem por máquina.
 
 Alertas fora da janela de 24 h são templates pagos: cada item proativo precisa de opt-in por
