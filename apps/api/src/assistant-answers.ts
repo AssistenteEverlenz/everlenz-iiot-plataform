@@ -170,7 +170,7 @@ export function composeStops(f: DayFacts, isToday: boolean) {
   if (!f.stopList.length) lines.push('_Nenhuma parada de 3 min ou mais no turno._ ✅');
   for (const stop of f.stopList.slice(0, MAX_STOPS))
     lines.push(
-      `${state(stop.state).dot} \`${stop.at}\`  ${state(stop.state).label} · *${duration(stop.seconds)}*${stop.open ? ' ⏳ _agora_' : ''}`,
+      `${state(stop.state).dot} \`${stop.at}\`  ${state(stop.state).label} · *${duration(stop.seconds)}*${stop.open ? ' ⏳ _agora_' : ''}${mixText(stop.mix)}`,
     );
   if (f.stopList.length > MAX_STOPS) {
     const rest = f.stopList.slice(MAX_STOPS);
@@ -178,6 +178,16 @@ export function composeStops(f: DayFacts, isToday: boolean) {
   }
   if (f.microStops > 0) lines.push('', '_Microparadas (< 3 min) ficam fora da lista._');
   return lines.join('\n');
+}
+
+/**
+ * The other reasons inside a stop, on the line below it: a stop is named by its main reason,
+ * and without this the minutes in manual or without communication inside it would disappear
+ * from the list while the reasons block counts them.
+ */
+function mixText(mix: Array<{ state: string; seconds: number }> | undefined) {
+  if (!mix?.length) return '';
+  return `\n     ↳ ${mix.map((part) => `${state(part.state).dot} ${duration(part.seconds)} ${state(part.state).label.toLowerCase()}`).join(' · ')}`;
 }
 
 /** One machine's day in a period or a comparison (the lighter figures the period needs). */

@@ -28,6 +28,8 @@ export interface MergedStop<T extends StopPart> {
   end: Date;
   /** The reason that took most of the stop's time. */
   state: string;
+  /** Every reason inside the stop, most first, measured as `weigh` measures (default ms). */
+  reasons: Array<{ state: string; amount: number }>;
   parts: T[];
   /** The stretches actually stopped, overlaps removed and the short production gaps left out. */
   covered: Array<{ start: Date; end: Date }>;
@@ -47,7 +49,7 @@ export function mergeStops<T extends StopPart>(
   const sorted = [...parts]
     .filter((part) => part.end.getTime() > part.start.getTime())
     .sort((a, b) => a.start.getTime() - b.start.getTime());
-  const merged: Array<MergedStop<T> & { byState: Map<string, number> }> = [];
+  const merged: Array<Omit<MergedStop<T>, 'reasons'> & { byState: Map<string, number> }> = [];
   for (const part of sorted) {
     const last = merged.at(-1);
     if (last && part.start.getTime() <= last.end.getTime() + gapMs) {
@@ -71,8 +73,19 @@ export function mergeStops<T extends StopPart>(
       byState: new Map([[part.state, weigh(part.start, part.end)]]),
     });
   }
-  return merged.map(({ byState, ...stop }) => ({
-    ...stop,
-    state: [...byState.entries()].sort((a, b) => b[1] - a[1])[0][0],
-  }));
+  return merged.map(({ byState, ...stop }) => {
+    const reasons = [...byState.entries()]
+      .map(([state, amount]) => ({ state, amount }))
+      .sort((a, b) => b.amount - a.amount);
+    return { ...stop, state: reasons[0].state, reasons };
+  });
+}
+
+/** The reasons of a stop after the main one, in seconds, a minute or more each. */
+export type StopMix = Array<{ state: string; seconds: number }>;
+export function mixOf(reasons: Array<{ state: string; amount: number }>, perSecond = 1): StopMix {
+  return reasons
+    .slice(1)
+    .map((reason) => ({ state: reason.state, seconds: Math.round(reason.amount / perSecond) }))
+    .filter((reason) => reason.seconds >= 60);
 }

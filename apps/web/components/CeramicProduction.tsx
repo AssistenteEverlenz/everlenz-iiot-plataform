@@ -80,6 +80,8 @@ export interface StopsData {
     micro: boolean;
     date: string;
     product: string | null;
+    /** The other reasons inside the same stop (a minute or more each). */
+    mix?: Array<{ state: 'idle' | 'manual' | 'offline'; seconds: number }>;
   }>;
   days: Array<{ date: string; stops: number; seconds: number; longestSeconds: number }>;
   reasons: Array<{ state: 'idle' | 'manual' | 'offline'; stops: number; seconds: number }>;
@@ -1422,7 +1424,10 @@ function TimeTab({
   const byDay = new Map<string, { idle: number; manual: number; offline: number; stops: number }>();
   for (const stop of stops.all.filter((item) => !item.planned)) {
     const day = byDay.get(stop.date) ?? { idle: 0, manual: 0, offline: 0, stops: 0 };
-    day[stop.state] += stop.seconds / 60;
+    // Each reason gets its own minutes, not the whole stop under the main one.
+    const others = (stop.mix ?? []).reduce((sum, part) => sum + part.seconds, 0);
+    day[stop.state] += Math.max(0, stop.seconds - others) / 60;
+    for (const part of stop.mix ?? []) day[part.state] += part.seconds / 60;
     if (stop.state !== 'offline' && !stop.micro) day.stops += 1;
     byDay.set(stop.date, day);
   }
@@ -1641,6 +1646,7 @@ function TimeTab({
                   <b>{duration(stop.seconds)}</b>
                   <small>
                     {stateInfo[stop.state].label}
+                    {stop.mix?.map((part) => ` + ${duration(part.seconds)} ${stateInfo[part.state].label.toLowerCase()}`).join('')}
                     {stop.product ? ` · ${stop.product}` : ''}
                   </small>
                 </div>

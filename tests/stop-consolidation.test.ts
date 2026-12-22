@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MERGE_GAP_MS, mergeStops } from '../apps/api/src/stop-consolidation.js';
+import { MERGE_GAP_MS, mergeStops, mixOf } from '../apps/api/src/stop-consolidation.js';
 
 /** Stops as the ceramist counts them (apps/api/src/stop-consolidation.ts). */
 const at = (clock: string) => new Date(`2026-10-09T${clock}:00-03:00`);
@@ -13,7 +13,10 @@ describe('consolidação das paradas', () => {
     expect(mergeStops(parts)[0].state).toBe('offline');
     const shiftEnd = at('17:30').getTime();
     const inShift = (from: Date, to: Date) => Math.max(0, Math.min(to.getTime(), shiftEnd) - from.getTime());
-    expect(mergeStops(parts, MERGE_GAP_MS, inShift)[0].state).toBe('idle');
+    const named = mergeStops(parts, MERGE_GAP_MS, inShift)[0];
+    expect(named.state).toBe('idle');
+    // And the night inside the shift is not hidden: 15:38–17:30 without communication.
+    expect(mixOf(named.reasons, 1000)).toEqual([{ state: 'offline', seconds: 112 * 60 }]);
   });
 
   it('joins the rows of the end-of-day shutdown into one stop, with the reason that took longest', () => {

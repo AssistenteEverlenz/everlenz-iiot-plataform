@@ -80,6 +80,10 @@ describe('respostas analíticas do assistente', () => {
     const text = composeLosses('Cerâmica Campo Forte', '2026-12-14', '2026-12-15', [day(), day({ date: '2026-12-15' })]);
     expect(text).toContain('6h');
     expect(text).toContain('14:10');
+    const mixed = composeLosses('Cerâmica Campo Forte', '2026-12-17', '2026-12-17', [
+      day({ stopList: [{ at: '11:35', seconds: 6 * 3600, state: 'idle', open: false, mix: [{ state: 'offline', seconds: 2 * 3600 + 9 * 60 }] }] }),
+    ]);
+    expect(mixed).toContain('↳ ⚪ 2h09 sem comunicação');
   });
 
   it('explains a day below the average by its stops and pace', () => {

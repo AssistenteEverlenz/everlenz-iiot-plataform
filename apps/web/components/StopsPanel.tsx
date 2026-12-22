@@ -31,6 +31,8 @@ type Stop = {
   /** Under three minutes: a micro-stop, counted apart (apps/api/src/stop-consolidation.ts). */
   micro?: boolean;
   date: string;
+  /** The other reasons inside the same stop: a stop is named by its main one, none is hidden. */
+  mix?: Array<{ state: string; seconds: number }>;
 };
 type Stops = {
   from: string;
@@ -498,6 +500,12 @@ function StopsTable({
                 <i className="stops-dot" style={{ background: reasonOf(row.state).color }} />
                 {reasonOf(row.state).label}
                 {row.planned && <small> · pausa de turno</small>}
+                {row.mix?.map((part) => (
+                  <small key={part.state} className="stops-until">
+                    {' '}
+                    + {duration(part.seconds)} {reasonOf(part.state).label.toLowerCase()}
+                  </small>
+                ))}
               </td>
               <td>{row.product ?? '—'}</td>
               <td className="n">{row.seconds == null ? 'em curso' : duration(row.seconds)}</td>

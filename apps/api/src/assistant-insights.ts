@@ -137,7 +137,12 @@ export function composeLosses(name: string, from: string, to: string, facts: Day
   if (longest.length) {
     lines.push('', RULE, '', '*MAIORES PARADAS*', '');
     for (const stop of longest)
+    {
       lines.push(`${REASON[stop.state]?.dot ?? '⚪'} \`${br(stop.date)} ${stop.at}\`  *${duration(stop.seconds)}* · ${REASON[stop.state]?.label ?? 'Parada'}`);
+      // The other reasons inside the same stop, so the list adds up with the reasons above.
+      if (stop.mix?.length)
+        lines.push(`     ↳ ${stop.mix.map((part) => `${REASON[part.state]?.dot ?? '⚪'} ${duration(part.seconds)} ${(REASON[part.state]?.label ?? part.state).toLowerCase()}`).join(' · ')}`);
+    }
   }
 
   if (micro > 0) {

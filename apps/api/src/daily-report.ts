@@ -2,7 +2,7 @@ import type { Database } from '@iiot/database';
 import { addDays, plantInstant, productiveSecondsIn, productiveWindows } from '@iiot/shared';
 import { utilizationFrom } from '../../web/components/utilizationFormula.js';
 import { productionDetailData, loadConfig, loadShiftsFor } from './shift-production.js';
-import { MERGE_GAP_MS, MINIMUM_SECONDS, mergeStops } from './stop-consolidation.js';
+import { MERGE_GAP_MS, MINIMUM_SECONDS, mergeStops, mixOf, type StopMix } from './stop-consolidation.js';
 
 /**
  * The daily summary sent on WhatsApp, as text.
@@ -72,7 +72,8 @@ export interface DayFacts {
   /** The longest stops of the day, inside the shifts. */
   topStops: Array<{ at: string; seconds: number; state: string }>;
   /** Every stop of three minutes or more, in the order they happened; open = still stopped. */
-  stopList: Array<{ at: string; seconds: number; state: string; open: boolean }>;
+  /** `mix`: the other reasons inside the same stop (a minute or more), so none is hidden. */
+  stopList: Array<{ at: string; seconds: number; state: string; open: boolean; mix?: StopMix }>;
   /** Averages over the last production days before this one; null when there are none. */
   average: { made: number; pacePerHour: number; utilization: number | null; stoppedSeconds: number } | null;
 }
@@ -173,6 +174,7 @@ export async function gatherDay(
       state: stop.state,
       open: stillOpen && stop.end.getTime() >= openUntil - 1000,
       seconds: stop.covered.reduce((sum, part) => sum + productiveSecondsIn(windows, part.start, part.end), 0),
+      mix: mixOf(stop.reasons),
     }))
     .filter((stop) => stop.seconds > 0)
     .sort((a, b) => b.seconds - a.seconds);
@@ -299,7 +301,7 @@ export async function gatherDay(
     timeline,
     stopList: [...counted]
       .sort((a, b) => a.start.getTime() - b.start.getTime())
-      .map((stop) => ({ at: plantClock(stop.start), seconds: stop.seconds, state: stop.state, open: stop.open })),
+      .map((stop) => ({ at: plantClock(stop.start), seconds: stop.seconds, state: stop.state, open: stop.open, mix: stop.mix })),
     topStops: counted.slice(0, 12).map((stop) => ({
       at: plantClock(stop.start),
       seconds: stop.seconds,

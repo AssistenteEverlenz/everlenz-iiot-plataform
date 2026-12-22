@@ -30,7 +30,7 @@ import {
   utilizationFrom,
 } from '../../web/components/utilizationFormula.js';
 import { recordAudit } from './audit.js';
-import { MERGE_GAP_MS, MINIMUM_SECONDS, mergeStops } from './stop-consolidation.js';
+import { MERGE_GAP_MS, MINIMUM_SECONDS, mergeStops, mixOf, type StopMix } from './stop-consolidation.js';
 import { loadAdherence } from './shift-adherence.js';
 import {
   chartSpanOf,
@@ -2868,6 +2868,7 @@ export function registerShiftProductionRoutes(app: FastifyInstance, db: Database
       product: string | null,
       planned: boolean,
       seconds: number,
+      mix: StopMix = [],
     ) => {
       // Its day is the day of the shift it falls in, as on the board.
       const shift = occurrences.find((item) => item.start < end && start < item.end);
@@ -2880,6 +2881,7 @@ export function registerShiftProductionRoutes(app: FastifyInstance, db: Database
         planned,
         micro: !planned && seconds < MINIMUM_SECONDS,
         date: shift?.productionDate ?? plantDate(start),
+        mix,
       };
     };
     const stops = [
@@ -2899,6 +2901,7 @@ export function registerShiftProductionRoutes(app: FastifyInstance, db: Database
           stop.parts[0].product,
           false,
           stop.covered.reduce((sum, part) => sum + productiveSecondsIn(productive, part.start, part.end), 0),
+          mixOf(stop.reasons),
         ),
       ),
     ]
@@ -2996,6 +2999,8 @@ export function registerShiftProductionRoutes(app: FastifyInstance, db: Database
         planned: stop.planned,
         micro: stop.micro,
         date: stop.date,
+        // The other reasons inside the same stop, so none is hidden behind the main one.
+        mix: stop.mix,
       })),
       // Stops under three minutes, counted apart from the stops.
       micro: { stops: micro.length, seconds: micro.reduce((sum, stop) => sum + stop.seconds, 0) },
@@ -3009,6 +3014,7 @@ export function registerShiftProductionRoutes(app: FastifyInstance, db: Database
           seconds: stop.seconds,
           state: stop.state,
           product: stop.product,
+          mix: stop.mix,
         })),
     };
   });
